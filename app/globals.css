@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* Docs mention class names that must not end up in the app's CSS. */
+@source not "../docs";
+@source not "../guide";
+@source not "../*.md";
+
 :root {
   --background: #ffffff;
   --foreground: #171717;

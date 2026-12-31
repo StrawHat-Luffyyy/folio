@@ -1,7 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  env: {
+    // Labels every analytics event. Preview deployments count as dev.
+    NEXT_PUBLIC_APP_ENV:
+      process.env.VERCEL_ENV === "production" ? "prod" : "dev",
+  },
   experimental: {
     agentFeedback: true,
   },

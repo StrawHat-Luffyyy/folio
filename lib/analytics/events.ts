@@ -1,0 +1,89 @@
+/**
+ * Every analytics event Folio sends, in one place. Add or change events here and
+ * send them with `track` (browser) or `trackServer` (server), never by name elsewhere.
+ *
+ * Properties must never contain prompt text or page content.
+ */
+
+type TemplateId = "portfolio" | "landing" | "links";
+type ModelVariant = "strong" | "fast";
+
+export type AnalyticsEvents = {
+  // The funnel, in order
+  prompt_submitted: {
+    source: "landing" | "dashboard";
+    used_chip: boolean;
+    template: TemplateId | null;
+    prompt_length: number;
+  };
+  signed_up: {
+    /** How they signed up, as Clerk names it, e.g. "google" or "email". */
+    method: string;
+  };
+  site_generated: {
+    site_id: string;
+    start: "prompt" | "template";
+    template: TemplateId | null;
+    model: string;
+    /** The first-draft-model variant, or null when the build wasn't in the experiment. */
+    variant: ModelVariant | null;
+    duration_ms: number;
+  };
+  site_edited: {
+    site_id: string;
+    /** Chat edits send this as well as ai_edit_applied. */
+    method: "hand" | "ai";
+    kind: "text" | "style" | "image" | "link" | "theme" | "section" | "page_info";
+  };
+  site_published: {
+    site_id: string;
+    first_publish: boolean;
+  };
+
+  // Everything else
+  ai_edit_applied: {
+    site_id: string;
+    scope: "page" | "section" | "element";
+    change_count: number;
+    model: string;
+  };
+  /** Sent by our server to the separate site-views project, never to the app's project. */
+  site_viewed: {
+    site_id: string;
+    referrer: string | null;
+    utm_source: string | null;
+  };
+  paywall_shown: {
+    reason: "ai_edits" | "badge" | "stats" | "manual";
+  };
+  checkout_started: {
+    source: "paywall" | "pricing" | "settings";
+  };
+  subscription_started: {
+    plan: "pro";
+  };
+
+  /** Sent only by the /dev/analytics page. */
+  test_event: {
+    origin: "browser" | "server";
+  };
+};
+
+/** Events that belong to the app's own PostHog project. */
+export type AppEvent = Exclude<keyof AnalyticsEvents, "site_viewed">;
+
+/** Added to everything we send, including pageviews and errors. */
+export const baseProperties = {
+  // Set in next.config.ts. Only the production deployment counts as prod.
+  environment: process.env.NEXT_PUBLIC_APP_ENV === "prod" ? "prod" : "dev",
+  /** True for test traffic, such as AI users. Nothing sets it yet. */
+  simulated: false,
+} as const;
+
+/** A PostHog `before_send` hook that adds the base properties to every event. */
+export function withBaseProperties<
+  T extends { properties?: Record<string, unknown> } | null,
+>(event: T): T {
+  if (event) event.properties = { ...event.properties, ...baseProperties };
+  return event;
+}
