@@ -15,6 +15,8 @@ export type NewSection = { name: string; html: string };
 export type ThemeChange = Partial<Omit<Theme, "colors">> & { colors?: Partial<Theme["colors"]> };
 
 const MAX_SECTIONS = 40;
+/** What `freeId` makes. */
+const SECTION_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export function createSite({
   theme = {},
@@ -130,6 +132,34 @@ export function updateElement(site: Site, elementId: string, html: string): Chan
     }
   }
   throw new SiteError("That element is no longer on the page.");
+}
+
+/**
+ * Goes back to an earlier version of a site, such as for undo. Everything in it is checked and
+ * cleaned again, because it can come from a browser. Ids, names and hidden flags stay.
+ */
+export function restoreSite(earlier: Site): Change {
+  if (!earlier || !Array.isArray(earlier.sections)) throw new SiteError("That isn't a saved site.");
+  if (earlier.sections.length > MAX_SECTIONS) {
+    throw new SiteError(`A page can have up to ${MAX_SECTIONS} sections.`);
+  }
+  const { site } = createSite({ theme: earlier.theme ?? {}, info: earlier.info ?? {} });
+  const removed = new Set<string>();
+  const taken: string[] = [];
+  const sections: Section[] = [];
+
+  for (const section of earlier.sections) {
+    const { id, name, hidden, html } = section ?? {};
+    if (typeof id !== "string" || !SECTION_ID.test(id) || sections.some((s) => s.id === id)) {
+      throw new SiteError("Every section needs its own id, written like selected-work.");
+    }
+    if (typeof hidden !== "boolean") throw new SiteError("Hidden has to be true or false.");
+    const cleaned = cleanHtml(html, { taken });
+    cleaned.removed.forEach((item) => removed.add(item));
+    taken.push(...elementIds(cleaned.html));
+    sections.push({ id, name: text(name, "section name", 60), hidden, html: cleaned.html });
+  }
+  return { site: { ...site, sections }, removed: [...removed] };
 }
 
 const done = (site: Site): Change => ({ site, removed: [] });

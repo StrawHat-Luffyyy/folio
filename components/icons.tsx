@@ -52,6 +52,47 @@ const outlined = {
   chevron: <path d="M6 9.5l6 6 6-6" />,
   plus: <path d="M12 5v14M5 12h14" />,
   undo: <path d="M8 5L4 9l4 4M4 9h10a5.5 5.5 0 010 11h-3" />,
+  desktop: (
+    <>
+      <rect x="2.5" y="4" width="19" height="12.5" rx="2" />
+      <path d="M8 20.5h8M12 16.5v4" />
+    </>
+  ),
+  phone: (
+    <>
+      <rect x="7" y="2.5" width="10" height="19" rx="2.5" />
+      <path d="M11 18h2" />
+    </>
+  ),
+  panel: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
+      <path d="M15 4v16" />
+    </>
+  ),
+  bold: <path d="M7 5h6a3.5 3.5 0 010 7H7zM7 12h7a3.5 3.5 0 010 7H7z" />,
+  italic: <path d="M10 5h8M6 19h8M14 5l-4 14" />,
+  left: <path d="M4 6h16M4 12h10M4 18h13" />,
+  center: <path d="M4 6h16M7 12h10M5.5 18h13" />,
+  right: <path d="M4 6h16M10 12h10M7 18h13" />,
+  pencil: <path d="M4 20h4L19 9l-4-4L4 16z" />,
+  eye: (
+    <>
+      <path d="M2 12c1-2 5-7 10-7s9 5 10 7c-1 2-5 7-10 7S3 14 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  hide: <path d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.1A9.9 9.9 0 0112 5c5 0 9 5 10 7a14 14 0 01-3 3.9M6.6 6.6C4.4 8 2.9 10.2 2 12c1 2 5 7 10 7 1.8 0 3.4-.6 4.8-1.4" />,
+  up: <path d="M12 19V5M6 11l6-6 6 6" />,
+  down: <path d="M12 5v14M6 13l6 6 6-6" />,
+  copy: (
+    <>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15a1 1 0 01-1-1V6a2 2 0 012-2h8a1 1 0 011 1" />
+    </>
+  ),
+  trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
 };
 
 /** Drawn as solid shapes. */

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { compile } from "tailwindcss";
 import { classNames } from "./clean";
-import { fontFaces, themeTokens } from "./theme";
+import { fontFaces, fontsOf, themeTokens, type Font } from "./theme";
 import type { Theme } from "./types";
 
 // Copies of Tailwind's own files. Next.js can't import CSS as text, and its build doesn't
@@ -24,8 +24,12 @@ const base = `
     *, ::before, ::after { transition: none !important; animation: none !important; }
   }`;
 
-/** One page's whole stylesheet: its theme and exactly the classes its HTML uses. */
-export async function compileStyles(theme: Theme, html: string): Promise<string> {
+/** One page's whole stylesheet: its theme and the classes its HTML uses, plus any extra ones. */
+export async function compileStyles(
+  theme: Theme,
+  html: string,
+  { classes = [], fonts = fontsOf(theme) }: { classes?: readonly string[]; fonts?: Font[] } = {},
+): Promise<string> {
   const [defaults, preflight] = await tailwindFiles;
   const source = `
     @layer theme, base, utilities;
@@ -34,5 +38,5 @@ export async function compileStyles(theme: Theme, html: string): Promise<string>
     @layer base { ${preflight} ${base} html { color-scheme: ${theme.mode}; } }
     @layer utilities { @tailwind utilities; }`;
   const tailwind = await compile(source);
-  return `${fontFaces(theme)}\n${tailwind.build([...new Set(classNames(html))])}`;
+  return `${fontFaces(fonts)}\n${tailwind.build([...new Set([...classNames(html), ...classes])])}`;
 }

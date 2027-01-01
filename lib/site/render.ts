@@ -1,17 +1,41 @@
 import { createHash } from "node:crypto";
 import { withoutHidden } from "./clean";
 import { compileStyles } from "./styles";
-import { fontFiles } from "./theme";
-import type { Site } from "./types";
+import { toolbarClasses } from "./edit";
+import { allFonts, fontFiles } from "./theme";
+import type { Section, Site } from "./types";
 
 /** Turns a site into a complete HTML page. It needs no JavaScript and has none. */
 export async function renderPage(site: Site): Promise<string> {
-  const sections = site.sections
+  const sections = join(site.sections, withoutHidden);
+  return shell(site, sections, await compileStyles(site.theme, sections));
+}
+
+/**
+ * The page inside the editor. Its CSS already covers every theme and every toolbar button, so
+ * hand edits need no server. Hidden elements are in it, hidden sections only in its CSS.
+ */
+export async function renderCanvas(site: Site): Promise<string> {
+  const css = await compileStyles(site.theme, site.sections.map(({ html }) => html).join("\n"), {
+    classes: toolbarClasses,
+    fonts: allFonts,
+  });
+  return shell(site, join(site.sections), css + canvasStyles);
+}
+
+const canvasStyles = `
+  body { touch-action: manipulation; }
+  [data-editing] [data-id] { cursor: pointer; }
+  [data-editing] [contenteditable] { cursor: text; white-space: pre-wrap; outline: none; }`;
+
+const join = (sections: Section[], prepare = (html: string) => html) =>
+  sections
     .filter((section) => !section.hidden)
-    .map(({ id, html }) => `<section id="${escape(id)}">${withoutHidden(html)}</section>`)
+    .map(({ id, html }) => `<section id="${escape(id)}">${prepare(html)}</section>`)
     .join("\n");
 
-  const css = (await compileStyles(site.theme, sections))
+function shell(site: Site, sections: string, styles: string): string {
+  const css = styles
     // Browsers turn Windows line endings into plain ones before they check the hash.
     .replace(/\r\n?/g, "\n")
     // Nothing in the CSS may close the style tag. In CSS, `<\/` means the same as `</`.
