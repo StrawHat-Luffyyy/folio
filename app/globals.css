@@ -5,27 +5,160 @@
 @source not "../guide";
 @source not "../*.md";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Folio's design tokens. Every page takes its colors, type and shape from here,
+ * through classes such as bg-surface, text-soft and rounded-card.
+ * The typefaces themselves are loaded in app/fonts.ts.
+ */
+@theme {
+  /* Backgrounds, from the page up. Obsidian: near black with a cold cast. */
+  --color-bg: #070708;
+  --color-surface: #0d0d0f;
+  --color-raised: #161618;
+
+  /* Borders: resting, and hovered or emphasized */
+  --color-line: #242427;
+  --color-line-strong: #404045;
+
+  /* Text, from strongest to quietest */
+  --color-fg: #ededee;
+  --color-soft: #a3a3a8;
+  --color-muted: #8b8b91;
+
+  /* Primary buttons and the focus ring */
+  --color-solid: #ffffff;
+  --color-solid-hover: #d6d6d9;
+  --color-on-solid: #070708;
+
+  /* Light falling on an edge. The only glow in the system, always white. */
+  --color-light: #ffffff;
+
+  --radius-control: 0.625rem;
+  --radius-card: 1rem;
+
+  --text-display: clamp(2.75rem, 7.4vw, 6.75rem);
+  --text-display--line-height: 0.96;
+  --text-display--letter-spacing: -0.055em;
+  --text-display--font-weight: 500;
+  --text-title: clamp(2.125rem, 5vw, 4.25rem);
+  --text-title--line-height: 1.02;
+  --text-title--letter-spacing: -0.045em;
+  --text-title--font-weight: 500;
+  --text-heading: 1.25rem;
+  --text-heading--line-height: 1.3;
+  --text-heading--letter-spacing: -0.02em;
+  --text-heading--font-weight: 500;
+
+  --container-page: 80rem;
+  --breakpoint-desk: 56.25rem;
+
+  /* Motion. Small feedback uses the default; anything that travels settles. */
+  --default-transition-duration: 180ms;
+  --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  /* Only for showing what a user's site can look like, never for our own UI. */
+  --font-sample-grotesque: var(--font-bricolage), sans-serif;
+  --font-sample-wide: var(--font-unbounded), sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* The page column: centered, with side padding. */
+@utility wrap {
+  width: 100%;
+  max-width: var(--container-page);
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+
+  @media (width >= 56.25rem) {
+    padding-inline: 1.75rem;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/*
+ * Sizes inside a sample site. `.sheet-box` in sheet.css makes --spacing a share of
+ * the sheet's width, so spacing classes, type-* and round-* all scale together.
+ */
+@utility type-* {
+  font-size: calc(var(--spacing) * --value(number));
+}
+
+@utility round-* {
+  border-radius: calc(var(--spacing) * --value(number));
+}
+
+/* Rises into place as it scrolls into view. Without scroll timelines it's just there. */
+@utility reveal {
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 90%;
+    }
+  }
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(3.5rem);
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-bg);
+  }
+
+  body {
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.55;
+  }
+
+  /* Fine grain over everything, so large dark areas don't look flat or band. */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    pointer-events: none;
+    background: url("/grain.png");
+    opacity: 0.035;
+  }
+
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-solid);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background: var(--color-solid);
+    color: var(--color-on-solid);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
 }

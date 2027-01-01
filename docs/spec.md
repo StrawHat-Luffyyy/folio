@@ -1,6 +1,6 @@
 # Folio spec
 
-Folio is an AI site builder for one-page sites. `AGENTS.md` holds the stack and rules; this file says what to build and in what order. The prototypes in `docs/prototype/` set the look. Where a prototype's behavior differs from this spec, the spec wins.
+Folio is an AI site builder for one-page sites. `AGENTS.md` holds the stack and rules; this file says what to build and in what order. The prototypes in `docs/prototype/` set layout, copy and interactions; `app/globals.css` sets colors and type. Where a prototype's behavior differs from this spec, the spec wins.
 
 ## Who it's for
 
@@ -14,7 +14,7 @@ A user is activated when they publish a site in their first session.
 
 **Landing page.** As in `index.html`. The hero has a prompt box with three example chips. "Add GitHub" asks for the user's GitHub address and adds it to the prompt; it becomes a link on their site and we fetch nothing. Remove "4 repos" from the features art. A row under the hero offers the three templates. Submitting saves the prompt and any chosen template, then opens sign-up. Signed-in users go straight to the build.
 
-**Accounts.** Clerk sign-up and sign-in, styled like the prototype. Everything except the landing, sign-up, sign-in, legal and `/s/` pages needs an account. The saved prompt survives sign-up, including social login.
+**Accounts.** Clerk sign-up and sign-in, styled with our design tokens. Everything except the landing, sign-up, sign-in, legal and `/s/` pages needs an account. The saved prompt survives sign-up, including social login.
 
 **Live AI build.** The editor opens and the page appears as it is written:
 

@@ -58,7 +58,17 @@ An AI site builder for one-page sites: portfolios, landing pages and link pages.
 
 ## Design
 
-`docs/prototype/index.html` and `docs/prototype/editor.html` are the visual source of truth. Copy their colors, fonts (Geist and Newsreader), spacing and components. Screens without a prototype reuse the same tokens. Never invent a new look.
+`docs/prototype/index.html` and `docs/prototype/editor.html` are the source of truth for copy, structure and interactions, and the editor's layout. Don't copy their colors, fonts or glow effects: the app has its own black, white and gray identity, and the landing page has its own layout.
+
+The idea behind the identity is the exploded sheet. A folio is a leaf of paper, so a site is shown as layers of paper that lift apart and settle into a page.
+
+- Colors, type sizes, corners and widths are tokens in `app/globals.css`. Typefaces load in `app/fonts.ts`. Use them through their classes, such as `bg-surface` and `text-soft`, and never hardcode a color.
+- Geist is the only typeface for our own UI. Where a prototype uses italics for emphasis, use `text-soft`.
+- No accent color. Depth comes from white light on obsidian: a lit top edge, a gray gradient, fine grain. No colored gradients, floating blobs or frosted glass.
+- Motion shows that something was built, changed or answered, and always settles with `ease-settle`. Animate only transform and opacity where you can. Loops pause off screen and can be stopped. Reduced motion gets the finished state.
+- Motion is CSS, scroll timelines and IntersectionObserver so far. Add a library only for something they can't do.
+- The sample sites are in `components/landing/samples.tsx`. Reuse them wherever we show what Folio makes.
+- Buttons, icons and the logo are in `components/`. Screens without a prototype reuse all of this. Never invent a new look.
 
 ## Product quality
 

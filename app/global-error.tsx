@@ -1,5 +1,6 @@
 "use client";
 
+import { fontVariables } from "./fonts";
 import "./globals.css";
 import { ErrorScreen } from "./error-screen";
 
@@ -12,7 +13,7 @@ export default function GlobalError({
   retry: () => void;
 }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${fontVariables} antialiased`}>
       <body>
         <title>Something went wrong · Folio</title>
         <ErrorScreen error={error} retry={retry} />

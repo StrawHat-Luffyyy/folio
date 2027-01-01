@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/button";
 import { getVisitorId, track } from "@/lib/analytics/client";
 import { sendServerEvent, throwServerError } from "./actions";
 
@@ -36,30 +37,29 @@ export default function AnalyticsCheck() {
   const [log, setLog] = useState<string[]>([]);
 
   return (
-    <main className="min-h-dvh bg-[#F3F7F2] px-6 py-16 text-[#0B1A12]">
+    <main className="min-h-dvh px-6 py-16">
       <div className="mx-auto max-w-xl">
-        <h1 className="text-3xl font-medium tracking-tight">Analytics check</h1>
-        <p className="mt-2 text-[#334A3C]">
+        <h1 className="text-title">Analytics check</h1>
+        <p className="mt-3 text-soft">
           Each button sends one thing to PostHog. Events show up under Activity
           and errors under Error tracking, usually within a minute.
         </p>
         <div className="mt-8 grid gap-3 sm:grid-cols-2">
           {checks.map(({ label, result, run }) => (
-            <button
+            <Button
               key={label}
-              type="button"
+              variant="secondary"
               onClick={async () => {
                 await run();
                 const time = new Date().toLocaleTimeString();
                 setLog((lines) => [`${time}  ${result}`, ...lines]);
               }}
-              className="rounded-full border border-[#DCE6DB] bg-white px-5 py-2.5 text-sm font-semibold hover:border-[#1D7A42] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#1D7A42]"
             >
               {label}
-            </button>
+            </Button>
           ))}
         </div>
-        <ul aria-live="polite" className="mt-8 grid gap-2 text-sm text-[#334A3C]">
+        <ul aria-live="polite" className="mt-8 grid gap-2 text-sm text-soft">
           {log.length === 0 && <li>Nothing sent yet.</li>}
           {log.map((line, i) => (
             <li key={log.length - i}>{line}</li>
