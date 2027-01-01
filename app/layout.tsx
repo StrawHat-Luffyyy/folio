@@ -1,7 +1,7 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
 import { Identity } from "@/components/identity";
-import { clerkAppearance } from "@/lib/clerk-appearance";
+import { clerkAppearance, clerkWording } from "@/lib/clerk-appearance";
 import { fontVariables } from "./fonts";
 import "./globals.css";
 
@@ -30,6 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body>
         <ClerkProvider
           appearance={clerkAppearance}
+          localization={clerkWording}
           signInFallbackRedirectUrl="/new"
           signUpFallbackRedirectUrl="/new"
         >

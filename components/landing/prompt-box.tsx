@@ -2,7 +2,14 @@
 
 import { useAuth } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition, type CSSProperties } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+  ViewTransition,
+  type CSSProperties,
+} from "react";
 import { Icon } from "@/components/icons";
 import { track } from "@/lib/analytics/client";
 import { addGithubToPrompt, parseGithubUsername } from "@/lib/github";
@@ -136,150 +143,152 @@ export function PromptBox({
       }}
       className="mt-7"
     >
-      <div className="composer p-3 sm:p-4" data-leaving={isLeaving}>
-        <div className="relative">
-          {showingExample && (
-            <p
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 overflow-hidden px-1 text-base leading-normal text-muted"
-            >
-              <span ref={typedRef} />
-              <span className="caret" />
-            </p>
-          )}
-        {/* ph-no-capture keeps what people type out of PostHog entirely. */}
-        <textarea
-          ref={promptRef}
-          value={prompt}
-          onChange={(event) => {
-            changePrompt(event.target.value);
-            onDescribe(event.target.value);
-          }}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-              event.preventDefault();
-              submit();
-            }
-          }}
-          aria-label="Describe your site"
-          aria-invalid={promptError !== ""}
-          aria-describedby="prompt-error"
-          placeholder="Describe your site, or paste your resume"
-          className={`ph-no-capture block field-sizing-content max-h-72 min-h-32 w-full resize-none bg-transparent px-1 text-base leading-normal text-fg outline-none sm:min-h-24 ${
-            showingExample ? "placeholder:text-transparent" : "placeholder:text-muted"
-          }`}
-        />
-        </div>
-
-        {githubOpen && (
-          <div id="github-field" className="mt-3 border-t border-line pt-3">
-            <label htmlFor="github" className="block px-1 text-[0.8125rem] text-soft">
-              Your GitHub address. We add it as a link on your site.
-            </label>
-            <div className="mt-2 flex gap-2">
-              <input
-                ref={githubRef}
-                id="github"
-                type="text"
-                inputMode="url"
-                autoFocus
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                value={github}
-                onChange={(event) => {
-                  setGithub(event.target.value);
-                  setGithubError("");
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    addGithub();
-                  } else if (event.key === "Escape") {
-                    closeGithub();
-                    githubButtonRef.current?.focus();
-                  }
-                }}
-                aria-invalid={githubError !== ""}
-                aria-describedby="github-error"
-                placeholder="github.com/username"
-                className="ph-no-capture min-h-11 min-w-0 flex-1 rounded-control border border-line bg-bg px-3 text-base text-fg placeholder:text-muted focus-visible:outline-offset-0"
-              />
-              <button type="button" onClick={addGithub} className={chip}>
-                Add
-              </button>
-            </div>
-            <p id="github-error" role="alert" className="px-1 text-[0.8125rem] text-fg not-empty:mt-2">
-              {githubError}
-            </p>
-          </div>
-        )}
-
-        <div className="mt-3 flex items-end gap-2">
-          <div className="flex flex-1 flex-wrap items-center gap-2">
-            <button
-              ref={githubButtonRef}
-              type="button"
-              aria-expanded={githubOpen}
-              aria-controls={githubOpen ? "github-field" : undefined}
-              onClick={() => (githubOpen ? closeGithub() : setGithubOpen(true))}
-              className={chip}
-            >
-              <Icon name="github" className="size-3.5" />
-              Add GitHub
-            </button>
-            <span aria-hidden="true" className="mx-0.5 h-4.5 w-px bg-line max-sm:hidden" />
-            {siteIds.map((id) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => fillExample(id)}
-                className={`${chip} relative overflow-hidden ${id === example ? "border-line-strong text-fg" : ""}`}
+      <ViewTransition name="prompt" share="carry" default="none">
+        <div className="composer p-3 sm:p-4" data-leaving={isLeaving}>
+          <div className="relative">
+            {showingExample && (
+              <p
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden px-1 text-base leading-normal text-muted"
               >
-                <span className="sr-only">Use example: </span>
-                {sites[id].label}
-                {id === example && holdMs && !prompt && (
-                  <span
-                    aria-hidden="true"
-                    className="chip-progress absolute inset-x-0 bottom-0 h-px bg-fg"
-                    style={{ "--hold": `${holdMs}ms` } as CSSProperties}
-                  />
-                )}
-              </button>
-            ))}
+                <span ref={typedRef} />
+                <span className="caret" />
+              </p>
+            )}
+          {/* ph-no-capture keeps what people type out of PostHog entirely. */}
+          <textarea
+            ref={promptRef}
+            value={prompt}
+            onChange={(event) => {
+              changePrompt(event.target.value);
+              onDescribe(event.target.value);
+            }}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                submit();
+              }
+            }}
+            aria-label="Describe your site"
+            aria-invalid={promptError !== ""}
+            aria-describedby="prompt-error"
+            placeholder="Describe your site, or paste your resume"
+            className={`ph-no-capture block field-sizing-content max-h-72 min-h-32 w-full resize-none bg-transparent px-1 text-base leading-normal text-fg outline-none sm:min-h-24 ${
+              showingExample ? "placeholder:text-transparent" : "placeholder:text-muted"
+            }`}
+          />
           </div>
-          <button
-            type="submit"
-            aria-label="Build my site"
-            aria-disabled={isLeaving}
-            className="group flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full bg-solid px-3 text-sm font-medium text-on-solid transition hover:bg-solid-hover active:scale-[0.94] aria-disabled:opacity-60"
-          >
-            {/* Opens up once there is something to build. */}
-            <span
-              aria-hidden="true"
-              className={`grid transition-[grid-template-columns,opacity] duration-500 ease-settle max-sm:hidden ${
-                prompt.trim() ? "grid-cols-[1fr]" : "grid-cols-[0fr] opacity-0"
-              }`}
+
+          {githubOpen && (
+            <div id="github-field" className="mt-3 border-t border-line pt-3">
+              <label htmlFor="github" className="block px-1 text-[0.8125rem] text-soft">
+                Your GitHub address. We add it as a link on your site.
+              </label>
+              <div className="mt-2 flex gap-2">
+                <input
+                  ref={githubRef}
+                  id="github"
+                  type="text"
+                  inputMode="url"
+                  autoFocus
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={github}
+                  onChange={(event) => {
+                    setGithub(event.target.value);
+                    setGithubError("");
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      addGithub();
+                    } else if (event.key === "Escape") {
+                      closeGithub();
+                      githubButtonRef.current?.focus();
+                    }
+                  }}
+                  aria-invalid={githubError !== ""}
+                  aria-describedby="github-error"
+                  placeholder="github.com/username"
+                  className="ph-no-capture min-h-11 min-w-0 flex-1 rounded-control border border-line bg-bg px-3 text-base text-fg placeholder:text-muted focus-visible:outline-offset-0"
+                />
+                <button type="button" onClick={addGithub} className={chip}>
+                  Add
+                </button>
+              </div>
+              <p id="github-error" role="alert" className="px-1 text-[0.8125rem] text-fg not-empty:mt-2">
+                {githubError}
+              </p>
+            </div>
+          )}
+
+          <div className="mt-3 flex items-end gap-2">
+            <div className="flex flex-1 flex-wrap items-center gap-2">
+              <button
+                ref={githubButtonRef}
+                type="button"
+                aria-expanded={githubOpen}
+                aria-controls={githubOpen ? "github-field" : undefined}
+                onClick={() => (githubOpen ? closeGithub() : setGithubOpen(true))}
+                className={chip}
+              >
+                <Icon name="github" className="size-3.5" />
+                Add GitHub
+              </button>
+              <span aria-hidden="true" className="mx-0.5 h-4.5 w-px bg-line max-sm:hidden" />
+              {siteIds.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => fillExample(id)}
+                  className={`${chip} relative overflow-hidden ${id === example ? "border-line-strong text-fg" : ""}`}
+                >
+                  <span className="sr-only">Use example: </span>
+                  {sites[id].label}
+                  {id === example && holdMs && !prompt && (
+                    <span
+                      aria-hidden="true"
+                      className="chip-progress absolute inset-x-0 bottom-0 h-px bg-fg"
+                      style={{ "--hold": `${holdMs}ms` } as CSSProperties}
+                    />
+                  )}
+                </button>
+              ))}
+            </div>
+            <button
+              type="submit"
+              aria-label="Build my site"
+              aria-disabled={isLeaving}
+              className="group flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full bg-solid px-3 text-sm font-medium text-on-solid transition hover:bg-solid-hover active:scale-[0.94] aria-disabled:opacity-60"
             >
-              <span className="overflow-hidden whitespace-nowrap">
-                <span className="pr-2 pl-1.5">{isLeaving ? "One moment" : "Build"}</span>
+              {/* Opens up once there is something to build. */}
+              <span
+                aria-hidden="true"
+                className={`grid transition-[grid-template-columns,opacity] duration-500 ease-settle max-sm:hidden ${
+                  prompt.trim() ? "grid-cols-[1fr]" : "grid-cols-[0fr] opacity-0"
+                }`}
+              >
+                <span className="overflow-hidden whitespace-nowrap">
+                  <span className="pr-2 pl-1.5">{isLeaving ? "One moment" : "Build"}</span>
+                </span>
               </span>
-            </span>
-            <span className="relative block size-4.5 overflow-hidden">
-              <Icon
-                name="send"
-                className="absolute inset-0 size-4.5 transition-transform duration-500 ease-settle group-hover:-translate-y-full"
-              />
-              <Icon
-                name="send"
-                className="absolute inset-0 size-4.5 translate-y-full transition-transform duration-500 ease-settle group-hover:translate-y-0"
-              />
-            </span>
-          </button>
+              <span className="relative block size-4.5 overflow-hidden">
+                <Icon
+                  name="send"
+                  className="absolute inset-0 size-4.5 transition-transform duration-500 ease-settle group-hover:-translate-y-full"
+                />
+                <Icon
+                  name="send"
+                  className="absolute inset-0 size-4.5 translate-y-full transition-transform duration-500 ease-settle group-hover:translate-y-0"
+                />
+              </span>
+            </button>
+          </div>
         </div>
-      </div>
+      </ViewTransition>
       <p id="prompt-error" role="alert" className="px-1 text-sm text-fg not-empty:mt-3">
         {promptError}
       </p>

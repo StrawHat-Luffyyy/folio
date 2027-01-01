@@ -46,6 +46,11 @@
   --text-title--line-height: 1.02;
   --text-title--letter-spacing: -0.045em;
   --text-title--font-weight: 500;
+  /* The heading of a screen with one job, such as logging in */
+  --text-screen: 2rem;
+  --text-screen--line-height: 1.1;
+  --text-screen--letter-spacing: -0.04em;
+  --text-screen--font-weight: 500;
   --text-heading: 1.25rem;
   --text-heading--line-height: 1.3;
   --text-heading--letter-spacing: -0.02em;
@@ -108,6 +113,27 @@
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-light) 11%, transparent);
 }
 
+@layer components {
+  /* A step of a form taking the place of the one before it. */
+  .settle-step {
+    animation: settle-step 0.6s var(--ease-settle) both;
+    animation-delay: var(--delay, 0ms);
+  }
+}
+
+@keyframes settle-step {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+/* The prompt, carried from the box it was typed in to the next page. */
+::view-transition-group(.carry) {
+  animation-duration: 0.6s;
+  animation-timing-function: var(--ease-settle);
+}
+
 @layer base {
   html {
     color-scheme: dark;
@@ -159,6 +185,13 @@
     ::before,
     ::after {
       transition: none !important;
+      animation: none !important;
+    }
+
+    ::view-transition-group(*),
+    ::view-transition-image-pair(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
       animation: none !important;
     }
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, ViewTransition } from "react";
 import { readSavedPrompt } from "@/lib/saved-prompt";
 
 const neverChanges = () => () => {};
@@ -10,26 +10,39 @@ export function useSavedPrompt(): string | null | undefined {
   return useSyncExternalStore(neverChanges, readSavedPrompt, () => undefined);
 }
 
-export function PromptCard({ label, prompt }: { label: string; prompt: string }) {
+export function PromptCard({
+  label,
+  prompt,
+  short = false,
+}: {
+  label: string;
+  prompt: string;
+  /** Only the first lines, for when the prompt is a reminder. */
+  short?: boolean;
+}) {
   return (
-    // ph-no-capture keeps the prompt out of session replay.
-    <figure className="ph-no-capture w-full rounded-card border border-line bg-surface p-5">
-      <figcaption className="text-[0.8125rem] text-muted">{label}</figcaption>
-      <blockquote
-        tabIndex={0}
-        aria-label="Your prompt"
-        className="mt-2 max-h-64 overflow-y-auto wrap-anywhere whitespace-pre-wrap"
-      >
-        {prompt}
-      </blockquote>
-    </figure>
+    // The same name as the landing page's prompt box, which turns into this card.
+    <ViewTransition name="prompt" share="carry" default="none">
+      {/* ph-no-capture keeps the prompt out of session replay. */}
+      <figure className="ph-no-capture lit relative w-full rounded-card border border-line-strong bg-surface p-5">
+        <figcaption className="text-[0.8125rem] text-muted">{label}</figcaption>
+        <blockquote
+          {...(!short && { tabIndex: 0, "aria-label": "Your prompt" })}
+          className={`mt-2 wrap-anywhere whitespace-pre-wrap ${
+            short ? "line-clamp-2 desk:line-clamp-5" : "max-h-64 overflow-y-auto"
+          }`}
+        >
+          {prompt}
+        </blockquote>
+      </figure>
+    </ViewTransition>
   );
 }
 
-/** Above the sign-up form: what was typed on the homepage is still here. */
+/** Beside the sign-up form: what was typed on the homepage is still here. */
 export function SavedPrompt() {
   const prompt = useSavedPrompt();
   return prompt ? (
-    <PromptCard label="Your prompt is saved in this browser" prompt={prompt} />
+    <PromptCard label="Saved in this browser, ready to build" prompt={prompt} short />
   ) : null;
 }
