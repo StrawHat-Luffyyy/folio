@@ -1,0 +1,36 @@
+// use prisma-8
+
+capabilities {
+  +postgres17
+  +postgresDriver
+}
+
+/// One site, as its owner last left it in the editor. lib/site/store.ts is the only code that reads
+/// or writes these tables.
+model Site {
+  id         String    @id @onCreate(uuid())
+  /// The Clerk user who owns it.
+  userId     String
+  /// A `Site` from lib/site/types.ts, always cleaned first.
+  draft      Json
+  /// Goes up by one with each save. A save that started from an older one is refused.
+  revision   Int       @default(0)
+  /// The save that made this revision, so sending it again isn't mistaken for a conflict.
+  lastSaveId String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now())
+  versions   Version[]
+
+  @@index([userId, sort(updatedAt, Desc)])
+}
+
+/// What Undo goes back to: the draft before each of the last edits, the newest with the highest number.
+model Version {
+  siteId String
+  number Int
+  draft  Json
+  site   Site   @relation(fields: [siteId], references: [id], onDelete: Cascade, index: false)
+
+  // Also serves the relation, so that needs no index of its own.
+  @@id([siteId, number])
+}

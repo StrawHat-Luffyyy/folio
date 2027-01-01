@@ -2,18 +2,20 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
+  checkSize,
   createSite,
   deleteSection,
   insertSection,
   moveSection,
   replaceSection,
+  restoreSite,
   setPageInfo,
   setSectionHidden,
   setTheme,
   updateElement,
 } from "./change";
 import { classNames, elementIds } from "./clean";
-import { renderPage } from "./render";
+import { renderCanvas, renderPage } from "./render";
 import { sample, samplePortfolio } from "./sample";
 import { corners, pairings, readableOn, type PairingId } from "./theme";
 import type { Site } from "./types";
@@ -204,4 +206,24 @@ describe("turning a site into a page", () => {
     expect(page).not.toContain("script-src");
     expect(page).not.toContain("\r");
   });
+});
+
+describe("the size of a page", () => {
+  const big = (length: number) =>
+    createSite({ sections: ["One", "Two", "Three"].map((name) => ({ name, html: `<p>${"a".repeat(length)}</p>` })) }).site;
+
+  test("a page that's too big is refused, whether it's edited or brought back", () => {
+    const fits = big(49_000);
+    expect(restoreSite(fits).site).toEqual(fits);
+    for (const check of [checkSize, restoreSite]) expect(() => check(big(51_000))).toThrow("too big");
+  });
+});
+
+test("the editor's CSS covers sections that only Undo can bring back", async () => {
+  const before = insertSection(site, { name: "Gone", html: '<p class="mt-[123px]">x</p>' }).site;
+  const after = deleteSection(before, "gone").site;
+  expect(await renderCanvas(after)).not.toContain("123px");
+  const page = await renderCanvas(after, [before]);
+  expect(page).toContain("123px");
+  expect(page).not.toContain('<section id="gone">');
 });

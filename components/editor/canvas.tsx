@@ -8,6 +8,7 @@ import {
 } from "react";
 import type { Site } from "@/lib/site/types";
 import { PageView, type Details, type Selected, type TextResult } from "./canvas-dom";
+import { beforeLeaving } from "./open-sites";
 
 export type Device = "desktop" | "phone";
 
@@ -182,7 +183,11 @@ export function Canvas({
     doc.addEventListener("keydown", (event) => handleKey(event), { signal });
     doc.addEventListener("pointermove", (event) => handleHover(event), { signal });
     doc.documentElement.addEventListener("pointerleave", () => setHover(null), { signal });
-    return () => stop.abort();
+    const stopListening = beforeLeaving(() => page.endText());
+    return () => {
+      stop.abort();
+      stopListening();
+    };
   }, [page]);
 
   const place = (box: Box) => ({

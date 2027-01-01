@@ -1,8 +1,11 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/button";
+import { Confirm } from "@/components/confirm";
 import { Logo } from "@/components/logo";
+import type { History } from "@/lib/site/autosave";
 import { deleteSection, setSectionHidden, setTheme, type Change } from "@/lib/site/change";
 import { duplicateSection, setContent, stepSection } from "@/lib/site/edit";
 import type { Site } from "@/lib/site/types";
@@ -10,9 +13,11 @@ import { Canvas, type Device } from "./canvas";
 import type { Selected, TextResult } from "./canvas-dom";
 import { IconButton, Segments } from "./icon-button";
 import { LookPanel } from "./look-panel";
+import { SaveProblem, saveWords } from "./save-status";
 import { SectionsPanel } from "./sections-panel";
 import { Toast, type Message } from "./toast";
 import { Toolbar } from "./toolbar";
+import { useAutosave } from "./use-autosave";
 import { useSite, type EditKind } from "./use-site";
 
 /** Makes one change. With a message, it shows that and offers to undo. Null if nothing changed. */
@@ -49,18 +54,25 @@ function useSmallScreen() {
 
 export function Editor({
   siteId,
-  initialSite,
+  revision,
+  history,
   canvas,
 }: {
   siteId: string;
-  initialSite: Site;
+  /** The saved revision this starts from. */
+  revision: number;
+  /** The saved page and what Undo goes back to. */
+  history: History;
   /** The page's first HTML, from `renderCanvas`. */
   canvas: string;
 }) {
+  const router = useRouter();
   const [message, setMessage] = useState<Message | null>(null);
-  const { site, canUndo, apply, undo } = useSite(siteId, initialSite, (text) =>
+  const saving = useAutosave(siteId, revision, history);
+  const { site, canUndo, apply, undo } = useSite(siteId, history, saving.change, (text) =>
     setMessage({ text, canUndo: false }),
   );
+  const [asking, setAsking] = useState<"load" | "leave" | null>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
   const [triedAccent, setTriedAccent] = useState<string | null>(null);
   const [device, setDevice] = useState<Device>("desktop");
@@ -156,19 +168,27 @@ export function Editor({
     if (sheetOpen) closeSheet.current?.focus();
   }, [sheetOpen]);
 
+  // These edits would be lost. Any others are still saved after leaving.
+  const isStuck = saving.state.status === "conflict" || saving.state.status === "refused";
+
   const isEmpty = site.sections.every(({ hidden }) => hidden);
 
   return (
-    <div className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[3.5rem_minmax(0,1fr)_auto] overflow-hidden">
+    <div className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[3.5rem_auto_minmax(0,1fr)_auto] overflow-hidden">
       <header className="flex items-center gap-2 border-b border-line bg-surface px-3 desk:grid desk:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] desk:px-4">
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <Logo />
+          <Logo
+            href="/dashboard"
+            aria-label="Folio, your sites"
+            onNavigate={(event) => {
+              if (!isStuck) return;
+              event.preventDefault();
+              setAsking("leave");
+            }}
+          />
           <div className="min-w-0 border-l border-line-strong pl-3 text-[0.8125rem] leading-tight">
             <h1 className="ph-no-capture truncate font-medium">{site.info.title}</h1>
-            <p className="truncate text-muted">
-              <span className="max-desk:hidden">Sample site · changes aren’t saved yet</span>
-              <span className="desk:hidden">Not saved yet</span>
-            </p>
+            <p className="truncate text-muted">{saveWords[saving.state.status]}</p>
           </div>
         </div>
         <div className="flex gap-0.5 rounded-control bg-raised p-0.5 max-desk:hidden" role="group" aria-label="Page width">
@@ -195,6 +215,8 @@ export function Editor({
           )}
         </div>
       </header>
+
+      <SaveProblem state={saving.state} onLoadLatest={() => setAsking("load")} />
 
       <div className="flex min-h-0 *:first:flex-1">
         <Canvas
@@ -288,6 +310,21 @@ export function Editor({
         </nav>
       )}
 
+      {asking && (
+        <Confirm
+          title={asking === "load" ? "Load the latest version?" : "Leave without saving?"}
+          action={asking === "load" ? "Load the latest" : "Leave"}
+          onClose={() => setAsking(null)}
+          onConfirm={() => {
+            setAsking(null);
+            // `OpenEditor` then brings the latest, now or when the editor is opened again.
+            saving.stop();
+            if (asking === "leave") router.push("/dashboard");
+          }}
+        >
+          The edits you made here since the last save will be lost.
+        </Confirm>
+      )}
       <Toast message={message} onUndo={goBack} onClose={() => setMessage(null)} />
     </div>
   );

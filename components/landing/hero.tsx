@@ -33,8 +33,8 @@ export function SiteHeader() {
             <SignedOutLinks />
           </Show>
           <Show when="signed-in">
-            <ButtonLink href="/new" variant="secondary">
-              Your new site
+            <ButtonLink href="/dashboard" variant="secondary">
+              Your sites
             </ButtonLink>
             <AccountButton />
           </Show>
