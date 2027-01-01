@@ -28,6 +28,9 @@ export function beforeLeaving(lastCall: () => void) {
   return () => void lastCalls.delete(lastCall);
 }
 
+/** Keeps a text that is being typed on the page, so that what comes next works on the newest page. */
+export const finishTyping = () => lastCalls.forEach((lastCall) => lastCall());
+
 export function register(siteId: string, autosave: Autosave, canvas: string) {
   const before = open.get(siteId)?.autosave;
   if (before === autosave) return;
@@ -70,7 +73,7 @@ function listen() {
   document.addEventListener("visibilitychange", flushAll);
   window.addEventListener("beforeunload", (event) => {
     // One listener for both, because the browser runs several in the order they were added.
-    lastCalls.forEach((lastCall) => lastCall());
+    finishTyping();
     flushAll();
     if (![...open.values()].every(isDone)) event.preventDefault();
   });

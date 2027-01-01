@@ -22,6 +22,7 @@ import { Toast, type Message } from "./toast";
 import { Toolbar } from "./toolbar";
 import { useAutosave } from "./use-autosave";
 import { useBuild, type BuildState } from "./use-build";
+import { useChat } from "./use-chat";
 import { useSite, type EditKind } from "./use-site";
 
 /** Makes one change. With a message, it shows that and offers to undo. Null if nothing changed. */
@@ -92,7 +93,7 @@ export function Editor({
   const router = useRouter();
   const [message, setMessage] = useState<Message | null>(null);
   const saving = useAutosave(siteId, revision, history, canvas, unsaved);
-  const { site, adopt, canUndo, apply, undo } = useSite(siteId, history, saving.autosave.change, (text) =>
+  const { site, past, adopt, canUndo, apply, undo } = useSite(siteId, history, saving.autosave.change, (text) =>
     setMessage({ text, canUndo: false }),
   );
   const [asking, setAsking] = useState<"load" | "leave" | null>(null);
@@ -113,6 +114,11 @@ export function Editor({
   const panelOpen = panelWish ?? !isNarrow;
   const [styles, setStyles] = useState(firstStyles);
 
+  function addStyles(css: string) {
+    setStyles(css);
+    keepStyles(siteId, css);
+  }
+
   const { state: building, carryOn } = useBuild(siteId, build, {
     prepare: () => saving.autosave.settle(),
     onSaved({ site: next, revision: nextRevision, css }, isFirst) {
@@ -122,8 +128,7 @@ export function Editor({
       const history = { site: next, past: steps };
       saving.autosave.adopt(nextRevision, history);
       adopt(history);
-      setStyles(css);
-      keepStyles(siteId, css);
+      addStyles(css);
       // Scrolls to what was just written.
       const added = next.sections.at(-1);
       if (added) setSelected({ kind: "section", id: added.id, reveal: true });
@@ -131,6 +136,14 @@ export function Editor({
     onEnd() {
       setSelected(null);
     },
+  });
+  const chat = useChat(siteId, {
+    autosave: saving.autosave,
+    apply(...change) {
+      setMessage(null);
+      return apply(...change);
+    },
+    onStyles: addStyles,
   });
   const isBuilding = building?.status === "building";
   /** The page can only be looked at, either because someone asked or because the AI is writing it. */
@@ -277,7 +290,15 @@ export function Editor({
               <h2 className="text-sm font-medium">Chat</h2>
               <IconButton ref={closeChat} icon="close" label="Close" onClick={() => setSheet(null)} className="desk:hidden" />
             </div>
-            <ChatPanel building={building} onContinue={carryOn} />
+            <ChatPanel
+              building={building}
+              onContinue={carryOn}
+              chat={chat}
+              site={site}
+              past={past}
+              selected={selected}
+              onClear={() => setSelected(null)}
+            />
           </aside>
         )}
         <Canvas
