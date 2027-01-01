@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { Arrow, ButtonLink } from "@/components/button";
 import { Icon } from "@/components/icons";
 import { SectionHeading } from "./section-heading";
@@ -42,21 +43,22 @@ const plans: {
 
 export function Pricing() {
   return (
-    <section id="pricing" className="border-t border-line py-24 desk:py-36">
+    <section id="pricing" className="seam py-24 desk:py-36">
       <div className="wrap">
         <SectionHeading
           title="Free to start."
           accent="Pro when it counts."
           lead="Build and publish for free. Upgrade when you want more AI help and the full picture of who visits."
         />
-        <div className="mt-14 grid gap-4 desk:mt-20 desk:grid-cols-[1fr_1.25fr] desk:gap-0">
-          {plans.map((plan) => (
+        <div data-arrive="" className="mt-14 grid gap-4 desk:mt-20 desk:grid-cols-[1fr_1.25fr] desk:gap-0">
+          {plans.map((plan, i) => (
             <article
               key={plan.name}
-              className={`reveal flex flex-col rounded-card p-6 desk:p-10 ${
+              style={{ "--delay": `${i * 110}ms` } as CSSProperties}
+              className={`arrive flex flex-col rounded-card p-6 desk:p-10 ${
                 plan.popular
-                  ? "border border-line-strong bg-linear-to-bl from-line-strong to-surface to-55% desk:-my-6 desk:py-16"
-                  : "max-desk:border max-desk:border-line desk:pl-0"
+                  ? "lit border border-line-strong bg-[radial-gradient(110%_85%_at_100%_0%,var(--color-line),var(--color-surface)_62%)] desk:-my-6 desk:py-16"
+                  : "border border-transparent max-desk:border-line desk:pl-0"
               }`}
             >
               <div className="flex items-center justify-between">
@@ -67,7 +69,7 @@ export function Pricing() {
                   </span>
                 )}
               </div>
-              <p className="mt-4 text-[clamp(5.5rem,13vw,11rem)] leading-[0.85] font-medium tracking-[-0.07em]">
+              <p className="mt-7 -ml-[0.055em] text-[clamp(5.5rem,12vw,10rem)] leading-[0.85] font-medium tracking-[-0.07em]">
                 {plan.price}{" "}
                 <span className="text-base font-normal tracking-normal text-soft">{plan.per}</span>
               </p>

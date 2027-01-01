@@ -72,7 +72,7 @@ export function Story() {
   const published = step === lastStep;
 
   return (
-    <div className="story-track relative h-[420vh] desk:h-[520vh]">
+    <div className="story-track relative -mt-[6vh] h-[420vh] desk:-mt-[12vh] desk:h-[520vh]">
       <div ref={markersRef} aria-hidden="true" className="absolute inset-0 grid">
         {steps.map((i) => (
           <span key={i} />
@@ -113,7 +113,7 @@ export function Story() {
             </ol>
           </div>
 
-          <div className="relative perspective-[90rem] desk:col-span-8 desk:-mr-[14%] desk:pl-[9%]">
+          <div className="relative perspective-[90rem] desk:col-span-8 desk:pl-[9%] min-[88rem]:-mr-[5%]">
             <div className="story-sheet sheet-box origin-bottom">
               <Sheet
                 site={sites.portfolio}
@@ -123,7 +123,7 @@ export function Story() {
             </div>
             <div
               aria-hidden="true"
-              className={`absolute -bottom-11 left-1/2 flex -translate-x-1/2 items-center gap-4 rounded-full border border-line-strong bg-bg py-2 pr-2 pl-5 transition duration-700 ease-settle desk:-bottom-8 desk:left-[42%] desk:text-lg ${
+              className={`absolute -bottom-11 left-1/2 flex -translate-x-1/2 items-center gap-4 lit rounded-full border border-line-strong bg-surface py-2 pr-2 pl-5 transition duration-700 ease-settle desk:-bottom-8 desk:left-[42%] desk:text-lg ${
                 published ? "delay-200" : "translate-y-8 opacity-0"
               }`}
             >

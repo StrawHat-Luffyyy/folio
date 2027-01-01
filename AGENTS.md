@@ -66,7 +66,8 @@ The idea behind the identity is the exploded sheet. A folio is a leaf of paper, 
 - Geist is the only typeface for our own UI. Where a prototype uses italics for emphasis, use `text-soft`.
 - No accent color. Depth comes from white light on obsidian: a lit top edge, a gray gradient, fine grain. No colored gradients, floating blobs or frosted glass.
 - Motion shows that something was built, changed or answered, and always settles with `ease-settle`. Animate only transform and opacity where you can. Loops pause off screen and can be stopped. Reduced motion gets the finished state.
-- Motion is CSS, scroll timelines and IntersectionObserver so far. Add a library only for something they can't do.
+- Motion is CSS, scroll timelines and IntersectionObserver so far. Add a library only for something they can't do. Entrances below the fold are marked `data-arrive` and played once by `components/landing/arrivals.tsx`.
+- The closing surface is drawn with plain WebGL 2 in `components/landing/leaves-surface.ts`, with `public/leaves.webp` as its still.
 - The sample sites are in `components/landing/samples.tsx`. Reuse them wherever we show what Folio makes.
 - Buttons, icons and the logo are in `components/`. Screens without a prototype reuse all of this. Never invent a new look.
 

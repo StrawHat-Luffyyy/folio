@@ -4,7 +4,7 @@ import { Story } from "./story";
 
 export function Features() {
   return (
-    <section id="features" className="scroll-mt-10 border-t border-line pt-24 desk:pt-36">
+    <section id="features" className="seam pt-24 desk:pt-36">
       <div className="wrap">
         <SectionHeading
           title="From a few sentences to"
@@ -14,7 +14,7 @@ export function Features() {
       </div>
       <Story />
       <div className="wrap pt-10 pb-24 desk:pb-36">
-        <div className="mb-10 desk:mb-24 desk:ml-[33.333%]">
+        <div className="mb-10 desk:mb-28 desk:ml-[33.333%]">
           <SectionHeading
             title="Then make it yours."
             lead="Ask for a change in your own words, or select anything and style it yourself. This page is real, so try it."

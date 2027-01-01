@@ -1,33 +1,40 @@
-import Image from "next/image";
+import type { CSSProperties } from "react";
 import { Arrow, ButtonLink } from "@/components/button";
 import { Logo } from "@/components/logo";
-import leaves from "@/public/samples/leaves.webp";
+import { Leaves } from "./leaves";
 
+const after = (ms: number) => ({ "--delay": `${ms}ms` }) as CSSProperties;
+
+/**
+ * The last scene. With the footer it fills one screen, and the surface runs on behind
+ * both, so the page ends as a single picture.
+ */
 export function FinalCta() {
   return (
-    <section className="relative isolate overflow-clip border-t border-line bg-bg">
-      <Image
-        src={leaves}
-        alt=""
-        sizes="(width >= 56.25rem) 100vw, 180vw"
-        className="drift-slow absolute inset-x-0 bottom-0 -z-1 h-[62%] w-full mask-t-from-60% object-cover object-[68%_80%] mix-blend-screen desk:h-[68%]"
-      />
-      <div className="wrap flex min-h-[46rem] flex-col pt-24 pb-40 desk:min-h-[56rem] desk:pt-36">
-        <div className="reveal">
-          <h2 className="text-display text-balance">
-            Someone’s about to <span className="block text-soft">look you up.</span>
-          </h2>
-          <p className="mt-7 text-[1.0625rem] text-pretty text-soft">
-            Give them something worth finding. It takes about five minutes.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-2.5">
-            <ButtonLink href="/sign-up" className="group">
-              Build my site <Arrow />
-            </ButtonLink>
-            <ButtonLink href="#features" variant="secondary">
-              See how it works
-            </ButtonLink>
-          </div>
+    <section className="relative isolate">
+      <Leaves className="absolute inset-x-0 top-[38%] -bottom-10 -z-1 mask-b-from-75% desk:top-[19%] desk:-bottom-16 desk:mask-b-from-78%" />
+      <div
+        data-arrive=""
+        className="wrap min-h-[44rem] pt-20 desk:min-h-[max(44rem,calc(100svh-5.75rem))] desk:pt-28"
+      >
+        <h2 className="text-display">
+          <span className="line-mask">
+            <span>Someone’s about to</span>
+          </span>{" "}
+          <span className="line-mask text-soft" style={after(110)}>
+            <span>look you up.</span>
+          </span>
+        </h2>
+        <p className="arrive mt-7 text-[1.0625rem] text-pretty text-soft" style={after(300)}>
+          Give them something worth finding. It takes about five minutes.
+        </p>
+        <div className="arrive mt-8 flex flex-wrap gap-2.5" style={after(400)}>
+          <ButtonLink href="/sign-up" className="group">
+            Build my site <Arrow />
+          </ButtonLink>
+          <ButtonLink href="#features" variant="secondary">
+            See how it works
+          </ButtonLink>
         </div>
       </div>
     </section>
@@ -36,7 +43,7 @@ export function FinalCta() {
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-line">
+    <footer className="relative">
       <div className="wrap flex flex-wrap items-center gap-x-5 gap-y-2 py-6 text-[0.8125rem] text-muted">
         <Logo />
         <p>© 2027 Folio</p>

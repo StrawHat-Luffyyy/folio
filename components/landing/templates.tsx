@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { siteIds, sites, type SiteId } from "./samples";
 import { PhoneSheet, Sheet } from "./sheet";
 
@@ -12,9 +12,16 @@ export function Templates() {
   return (
     <section id="templates" className="scroll-mt-10 overflow-x-clip py-24 desk:py-36">
       <div className="wrap grid gap-10 desk:grid-cols-12 desk:items-end desk:gap-0">
-        <div className="reveal relative z-4 desk:col-span-4 desk:pb-6">
-          <h2 className="text-title text-balance">Designed around you</h2>
-          <p className="mt-5 max-w-[24em] text-[1.0625rem] text-pretty text-soft">
+        <div data-arrive="" className="relative z-4 desk:col-span-4 desk:pb-6">
+          <h2 className="text-title">
+            <span className="line-mask">
+              <span>Designed around you</span>
+            </span>
+          </h2>
+          <p
+            className="arrive mt-6 max-w-[24em] text-[1.0625rem] text-pretty text-soft"
+            style={{ "--delay": "160ms" } as CSSProperties}
+          >
             A developer’s portfolio and a coffee app’s landing page shouldn’t look alike. The AI
             designs every page for who it’s for, on desktop and on phones.
           </p>
@@ -37,7 +44,8 @@ export function Templates() {
           </div>
         </div>
 
-        <div className="relative perspective-[100rem] max-desk:mr-[14%] max-desk:mt-4 desk:col-span-8 desk:pr-[9%] desk:pl-[4%]">
+        <div data-arrive=""
+          className="relative perspective-[100rem] max-desk:mr-[18%] desk:max-[88rem]:mr-[5%] max-desk:mt-4 desk:col-span-8 desk:pr-[9%] desk:pl-[4%]">
           <p className="sr-only" role="status">
             Showing {sites[current].description}.
           </p>
@@ -52,7 +60,7 @@ export function Templates() {
               </div>
             ))}
           </div>
-          <div className="absolute -right-[11%] -bottom-[9%] z-4 grid w-[25%] desk:-right-[1%] desk:-bottom-[12%] desk:w-[19%]">
+          <div className="absolute -right-[18%] -bottom-[8%] z-4 grid w-[22%] desk:-right-[6.5%] desk:-bottom-[9%] desk:w-[17.5%]">
             {siteIds.map((id) => (
               <div
                 key={id}

@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import Image from "next/image";
+import { useState, type CSSProperties } from "react";
 import { Icon } from "@/components/icons";
+import arches from "@/public/samples/arches.webp";
 
 type Look = { size: number; weight: number; centered: boolean; dark: boolean };
 type Edit = { ask?: string; change: string; before: Look };
@@ -13,6 +15,14 @@ const weights = [
   ["Medium", 500],
   ["Bold", 800],
 ] as const;
+
+/** The handles of the selection around the name. */
+const corners = [
+  "-top-[9px] -left-[9px]",
+  "-top-[9px] -right-[9px]",
+  "-bottom-[9px] -left-[9px]",
+  "-right-[9px] -bottom-[9px]",
+];
 
 /** A page people can really change, by asking or by hand, with undo. */
 export function EditDemo() {
@@ -71,25 +81,34 @@ export function EditDemo() {
         },
   ];
 
-  const panel = "rounded-card border border-line-strong bg-surface p-4 desk:p-5";
+  const panel = "arrive lit rounded-card border border-line-strong bg-surface p-4 desk:p-5";
 
   return (
-    <div className="relative grid gap-3 desk:block">
-      <div className="sheet-box">
+    <div data-arrive="" className="relative grid gap-3 desk:block">
+      <div className="arrive sheet-box">
         <div
           aria-hidden="true"
-          className={`aspect-4/3 overflow-hidden rounded-card border border-line-strong p-8 transition-colors duration-700 [--spacing:calc(100cqw/200)] desk:aspect-2/1 desk:[--spacing:calc(100cqw/320)] ${
+          className={`relative isolate aspect-square overflow-hidden rounded-card border border-line-strong p-8 transition-colors duration-700 [--spacing:calc(100cqw/200)] desk:aspect-2/1 desk:[--spacing:calc(100cqw/320)] ${
             look.dark ? "bg-bg text-fg" : "bg-fg text-bg"
           }`}
         >
           <p className="type-5 font-medium">folio.site/maya</p>
+          <div className="absolute right-8 -bottom-2 -z-1 h-76 w-104 overflow-hidden round-2 desk:h-64 desk:w-92">
+            <Image
+              src={arches}
+              alt=""
+              fill
+              sizes="(width >= 56.25rem) 24rem, 52vw"
+              className={`object-cover transition-[filter] duration-700 ${look.dark ? "brightness-50 contrast-125" : ""}`}
+            />
+          </div>
           <div
-            className="grid transition-[grid-template-columns] duration-700 ease-settle max-desk:pt-28 desk:pt-24"
+            className="grid transition-[grid-template-columns] duration-700 ease-settle max-desk:pt-22 desk:pt-22"
             style={{ gridTemplateColumns: look.centered ? "1fr auto 1fr" : "0fr auto 1fr" }}
           >
             <div className={`col-start-2 ${look.centered ? "text-center" : ""}`}>
               <p
-                className={`w-fit leading-[1.05] tracking-[-0.055em] whitespace-nowrap outline-2 outline-offset-4 outline-current transition-[font-size,font-variation-settings] duration-500 ease-settle ${
+                className={`relative w-fit leading-[1.05] tracking-[-0.055em] whitespace-nowrap outline-[1.5px] outline-offset-4 outline-current transition-[font-size,font-variation-settings] duration-500 ease-settle ${
                   look.centered ? "mx-auto" : ""
                 }`}
                 style={{
@@ -98,8 +117,14 @@ export function EditDemo() {
                 }}
               >
                 Maya Okafor
+                {corners.map((corner) => (
+                  <span
+                    key={corner}
+                    className={`absolute size-[0.5rem] border-[1.5px] border-current transition-colors duration-700 ${corner} ${look.dark ? "bg-bg" : "bg-fg"}`}
+                  />
+                ))}
               </p>
-              <p className="mt-7 type-6.5">
+              <p className="mt-7 max-w-[34em] type-6.5 max-desk:max-w-[22em]">
                 I build fast, accessible interfaces for products people use every day.
               </p>
             </div>
@@ -107,7 +132,10 @@ export function EditDemo() {
         </div>
       </div>
 
-      <div className={`${panel} desk:absolute desk:-bottom-10 desk:left-[4%] desk:w-96`}>
+      <div
+        style={{ "--delay": "260ms" } as CSSProperties}
+        className={`${panel} desk:absolute desk:-bottom-16 desk:left-[4%] desk:w-[29rem]`}
+      >
         <h3 className="text-heading">Ask for it</h3>
         <div className="mt-3 flex flex-wrap gap-2">
           {requests.map(({ ask, off, run }) => (
@@ -116,7 +144,7 @@ export function EditDemo() {
               type="button"
               disabled={off}
               onClick={() => run(ask)}
-              className="min-h-11 rounded-full border border-line-strong bg-raised px-4 text-sm transition hover:border-muted active:scale-[0.97] disabled:text-muted desk:min-h-10"
+              className="lit min-h-11 rounded-full border border-line-strong bg-raised px-4 text-sm transition hover:border-muted active:scale-[0.97] disabled:text-muted desk:min-h-10"
             >
               {ask}
             </button>
@@ -139,7 +167,10 @@ export function EditDemo() {
         </div>
       </div>
 
-      <div className={`${panel} desk:absolute desk:-top-10 desk:right-[4%] desk:w-72`}>
+      <div
+        style={{ "--delay": "160ms" } as CSSProperties}
+        className={`${panel} desk:absolute desk:-top-16 desk:right-[4%] desk:w-72`}
+      >
         <h3 className="text-heading">Or do it by hand</h3>
         <label className="mt-4 block text-sm text-soft">
           <span className="flex justify-between">

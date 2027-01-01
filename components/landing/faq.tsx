@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { Icon } from "@/components/icons";
 import { SectionHeading } from "./section-heading";
 
@@ -30,17 +31,18 @@ const questions = [
 
 export function Faq() {
   return (
-    <section id="faq" className="border-t border-line py-24 desk:py-36">
+    <section id="faq" className="seam py-24 desk:py-36">
       <div className="wrap grid items-start gap-10 desk:grid-cols-12 desk:gap-0">
-        <div className="desk:sticky desk:top-24 desk:col-span-5 desk:pr-10">
-          <SectionHeading title="Questions people ask before they start" lead="Short answers." />
+        <div className="desk:sticky desk:top-24 desk:col-span-5 desk:pr-4">
+          <SectionHeading title="Questions people ask" accent="before they start" />
         </div>
-        <div className="desk:col-span-7">
+        <div data-arrive="" className="desk:col-span-7 desk:pl-10">
           {questions.map(([question, answer], i) => (
             <details
               key={question}
               open={i === 0}
-              className="answer group border-b border-line transition-colors open:border-line-strong"
+              style={{ "--delay": `${i * 55}ms` } as CSSProperties}
+              className="answer arrive group border-b border-line transition-colors open:border-line-strong"
             >
               <summary className="flex min-h-18 list-none items-center justify-between gap-6 rounded-control py-5 text-xl font-medium tracking-[-0.02em] text-soft transition-colors group-open:text-fg hover:text-fg [&::-webkit-details-marker]:hidden">
                 {question}

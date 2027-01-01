@@ -172,8 +172,8 @@ export const sites: Record<SiteId, Site> = {
         box: [72, 44, 128, 106],
         from: [20, 6, 30],
         body: (
-          <div className="size-full mask-l-from-70% mask-t-from-70%">
-            <Photo src={cupPhoto} sizes={sheetPhoto} className="brightness-90" />
+          <div className="size-full mask-l-from-45% mask-t-from-55%">
+            <Photo src={cupPhoto} sizes={sheetPhoto} />
           </div>
         ),
       },

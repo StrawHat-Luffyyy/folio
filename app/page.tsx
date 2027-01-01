@@ -1,4 +1,5 @@
 import "@/components/landing/sheet.css";
+import { Arrivals } from "@/components/landing/arrivals";
 import { Faq } from "@/components/landing/faq";
 import { Features } from "@/components/landing/features";
 import { FinalCta, SiteFooter } from "@/components/landing/final-cta";
@@ -25,6 +26,7 @@ export default function LandingPage() {
         <FinalCta />
       </main>
       <SiteFooter />
+      <Arrivals />
     </div>
   );
 }
