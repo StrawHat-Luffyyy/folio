@@ -54,7 +54,7 @@ An AI site builder for one-page sites: portfolios, landing pages and link pages.
 ## Working
 
 - Use pnpm.
-- Before you say a step is done, make sure lint, type checks and the build pass.
+- Before you say a step is done, make sure lint, type checks, tests (`pnpm test`) and the build pass.
 
 ## Design
 
@@ -84,7 +84,7 @@ Treat this as a real product with paying users, not a demo.
 
 - A site is a list of sections (each with a name and its HTML), plus a theme and page info. Section HTML uses Tailwind classes and the theme's colors and fonts.
 - Every change to a site is cleaned before it's saved: no scripts, event handlers, iframes or forms, and images only from our own storage. Normal links to other sites (GitHub, LinkedIn) are fine.
-- The editor and the AI change a site through the same small set of functions. Nothing edits a site any other way.
+- The editor and the AI change a site through the same small set of functions. Nothing edits a site any other way. They are in `lib/site/change.ts`; `clean.ts` beside it is the filter and `render.ts` turns a site into a page. A new way past the filter gets a case in `attacks.test.ts`.
 - Published sites live at `/s/their-name` and load no JavaScript except the view counter.
 
 ## Rules (ask before changing these)
