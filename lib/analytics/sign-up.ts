@@ -17,7 +17,11 @@ export async function recordSignUp() {
     publicMetadata: { signUpRecorded: true },
   });
   const provider = user.externalAccounts[0]?.provider;
-  trackServer(user.id, "signed_up", {
-    method: provider?.replace(/^oauth_/, "") ?? "email",
-  });
+  // Two tabs can both get past the flag, so PostHog is also told this happens once.
+  trackServer(
+    user.id,
+    "signed_up",
+    { method: provider?.replace(/^oauth_/, "") ?? "email" },
+    new Date(user.createdAt),
+  );
 }
