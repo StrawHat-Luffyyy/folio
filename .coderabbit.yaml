@@ -1,0 +1,114 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Settings: https://docs.coderabbit.ai/reference/configuration
+
+reviews:
+  profile: assertive
+
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    # 0 keeps reviewing every push. The default stops after five.
+    auto_pause_after_reviewed_commits: 0
+    # Pull requests go into main, which isn't the default branch on GitHub.
+    base_branches:
+      - "^main$"
+
+  path_filters:
+    - "!**/node_modules/**"
+    - "!**/.next/**"
+    - "!**/.vercel/**"
+    - "!**/out/**"
+    - "!**/build/**"
+    - "!**/dist/**"
+    - "!**/coverage/**"
+    - "!**/next-env.d.ts"
+    - "!**/*.tsbuildinfo"
+    - "!**/pnpm-lock.yaml"
+    # Copies of Tailwind's own files. A test checks that they match the package.
+    - "!lib/site/tailwind/**"
+
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        AGENTS.md holds the project's rules and docs/spec.md says what to build and in
+        which order. Follow both, and don't suggest what they rule out. Work that
+        belongs to a later build step is not a defect.
+
+        Look for these, most important first:
+        1. Security holes, above all ways to run code on a user's site or in the app.
+        2. Unsafe HTML, links, images or CSS that gets past the filter.
+        3. Missing sign-in or ownership checks.
+        4. Input that isn't checked on the server, and errors that are swallowed or
+           show internal details.
+        5. Wrong, duplicate or missing analytics events.
+        6. Gaps in type safety.
+        7. Slow code, and code more complex than the job needs.
+        8. Changed behavior without a test.
+
+        Give a concrete input or sequence that causes each problem. Flag secrets and
+        environment files. Never ask for a library where a few lines will do.
+
+    - path: "**/*.{ts,tsx}"
+      instructions: |
+        TypeScript is strict. Flag `any`, unsafe casts, non-null assertions without a
+        reason, and types trusted for data from a browser, a model, a database or
+        another service. That data has to be checked while running.
+
+        This Next.js version differs from older ones. Check its APIs against the
+        installed version's docs before calling one wrong.
+
+    - path: "lib/site/**"
+      instructions: |
+        This is the safety layer for HTML written by users and by AI. Treat all of it
+        as hostile.
+        - Every change goes through change.ts and is cleaned by clean.ts before it is
+          saved. Flag any other way to change a site.
+        - The filter is an allowlist. Look for ways past it: parser differences, HTML
+          that changes meaning when it is read again, encoded or split schemes, and
+          CSS reached through Tailwind class names in square or round brackets.
+        - Images load only from our own storage. Links are http, https, mailto, tel or
+          jumps within the page.
+        - Rendered pages contain no JavaScript, leave hidden content out of the source
+          and keep a strict content security policy.
+        - Cleaning clean HTML again must change nothing, and element ids stay stable
+          and unique across a site.
+
+    - path: "lib/site/**/*.test.ts"
+      instructions: |
+        The unsafe HTML, links and class names here are attack samples. Don't report
+        them as vulnerabilities. Do point out attacks that are missing, and checks
+        that would still pass if the filter were broken.
+
+    - path: "app/**/{actions.ts,route.ts}"
+      instructions: |
+        Anyone can call server actions and route handlers directly, without opening a
+        page. Each one has to:
+        - check sign-in with Clerk on the server, unless it is meant to be public
+        - check that the signed-in user owns the site it reads or changes
+        - validate its input and return clear errors without internal details
+        Anything under app/dev must refuse to run outside development.
+
+    - path: "{proxy.ts,app/(auth)/**,app/new/**,components/identity.tsx,lib/clerk-appearance.ts}"
+      instructions: |
+        Everything except the landing, sign-up, sign-in, legal and /s/ pages needs an
+        account. Check that protection happens on the server and not only in the UI,
+        that redirects can't lead to another site, and that the saved prompt survives
+        sign-up. Plans and limits come from Clerk, never from our database.
+
+    - path: "{lib/analytics/**,instrumentation.ts,instrumentation-client.ts}"
+      instructions: |
+        All events are defined in lib/analytics/events.ts. Check that:
+        - nothing sends an event by typing its name somewhere else
+        - names and properties match the table in docs/spec.md
+        - each event is sent once, at the moment the table describes
+        - no event or log contains prompt text, page text or secrets
+        - the app keeps working when PostHog is down
+        Published sites at /s/ never load PostHog or Clerk.
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - "docs/spec.md"
