@@ -1,7 +1,7 @@
 import { defaultTreeAdapter as tree, parse, type DefaultTreeAdapterTypes as Dom } from "parse5";
 import { compile } from "tailwindcss";
 import { describe, expect, test } from "vitest";
-import { createSite, insertSection, replaceSection, updateElement } from "./change";
+import { createSite, insertSection, replaceSection, restoreSite, updateElement } from "./change";
 import { cleanHtml, isOwnImage, isSafeClass, safeLink } from "./clean";
 import { renderPage } from "./render";
 import type { Site } from "./types";
@@ -190,6 +190,11 @@ describe.each(Object.entries(attacks))("%s", (_name, html) => {
 
   test("is removed from an updated element", async () => {
     await expectSafe(updateElement(start, paragraph, `<div>${html}</div>`).site);
+  });
+
+  test("is removed from a restored version", async () => {
+    const [work] = start.sections;
+    await expectSafe(restoreSite({ ...start, sections: [{ ...work, html }] }).site);
   });
 });
 

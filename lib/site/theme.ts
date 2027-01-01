@@ -1,6 +1,6 @@
 import type { Theme } from "./types";
 
-type Font = { family: string; file: string; weights: string; italic: boolean; fallback: string };
+export type Font = { family: string; file: string; weights: string; italic: boolean; fallback: string };
 
 const sans = "system-ui, sans-serif";
 
@@ -15,6 +15,9 @@ const fonts = {
   manrope: { family: "Manrope", file: "manrope", weights: "200 800", italic: false, fallback: sans },
 } satisfies Record<string, Font>;
 
+/** Every font a site can use. */
+export const allFonts: Font[] = Object.values(fonts);
+
 /** Headline and text fonts that go together. */
 export const pairings = {
   modern: { label: "Modern", heading: fonts.geist, body: fonts.geist },
@@ -26,6 +29,16 @@ export const pairings = {
 export type PairingId = keyof typeof pairings;
 
 export const corners = { sharp: "0rem", soft: "0.625rem", round: "1.75rem" };
+
+/** Accent colors the editor offers. People can also pick their own. */
+export const accents = [
+  { name: "Cobalt", color: "#2f4fd8" },
+  { name: "Tomato", color: "#f2542d" },
+  { name: "Jade", color: "#0e9f6e" },
+  { name: "Violet", color: "#7b61ff" },
+  { name: "Amber", color: "#e8a317" },
+  { name: "Rose", color: "#e5487d" },
+];
 
 export const defaultTheme: Theme = {
   colors: { paper: "#f4f4f5", ink: "#111113", accent: "#2f4fd8" },
@@ -41,7 +54,7 @@ const ranges = [
   ["latin", "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-201F, U+2021-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"],
 ];
 
-const fontsOf = (theme: Theme): Font[] => {
+export const fontsOf = (theme: Theme): Font[] => {
   const { heading, body } = pairings[theme.fonts];
   return [...new Set<Font>([heading, body])];
 };
@@ -50,8 +63,10 @@ const fontsOf = (theme: Theme): Font[] => {
 export const fontFiles = (theme: Theme) =>
   fontsOf(theme).map(({ file }) => `/fonts/${file}-latin-wght-normal.woff2`);
 
-export function fontFaces(theme: Theme): string {
-  return fontsOf(theme)
+export const fontStack = ({ family, fallback }: Font) => `"${family}", ${fallback}`;
+
+export function fontFaces(list: Font[]): string {
+  return list
     .flatMap(({ family, file, weights, italic }) =>
       (italic ? ["normal", "italic"] : ["normal"]).flatMap((style) =>
         ranges.map(
@@ -64,28 +79,36 @@ export function fontFaces(theme: Theme): string {
     .join("\n");
 }
 
-/** Tailwind's theme for one site: only these colors, fonts and corners exist as classes. */
-export function themeTokens({ colors, fonts: pairing, corners: corner, mode }: Theme): string {
+/** The CSS variables that differ from site to site. Setting them on a page restyles it at once. */
+export function themeValues({ colors, fonts: pairing, corners: corner, mode }: Theme) {
   const [page, ink] = mode === "dark" ? [colors.ink, colors.paper] : [colors.paper, colors.ink];
   const { heading, body } = pairings[pairing];
   const mix = (share: number) => `color-mix(in oklab, ${ink} ${share}%, ${page})`;
 
+  return {
+    "--color-page": page,
+    "--color-surface": mix(6),
+    "--color-line": mix(18),
+    "--color-soft": mix(70),
+    "--color-ink": ink,
+    "--color-accent": colors.accent,
+    "--color-on-accent": readableOn(colors.accent),
+    "--font-heading": fontStack(heading),
+    "--font-body": fontStack(body),
+    "--radius-theme": corners[corner],
+  };
+}
+
+/** Tailwind's theme for one site: only these colors, fonts and corners exist as classes. */
+export function themeTokens(theme: Theme): string {
+  const values = Object.entries(themeValues(theme)).map(([name, value]) => `${name}: ${value};`);
   return `@theme static {
     --color-*: initial;
-    --color-page: ${page};
-    --color-surface: ${mix(6)};
-    --color-line: ${mix(18)};
-    --color-soft: ${mix(70)};
-    --color-ink: ${ink};
-    --color-accent: ${colors.accent};
-    --color-on-accent: ${readableOn(colors.accent)};
     --font-*: initial;
-    --font-heading: "${heading.family}", ${heading.fallback};
-    --font-body: "${body.family}", ${body.fallback};
+    --radius-*: initial;
+    ${values.join("\n    ")}
     --default-font-family: var(--font-body);
     --default-mono-font-family: ui-monospace, monospace;
-    --radius-*: initial;
-    --radius-theme: ${corners[corner]};
   }`;
 }
 

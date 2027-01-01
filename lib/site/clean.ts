@@ -3,6 +3,7 @@ import {
   html as spec,
   parseFragment,
   serialize,
+  serializeOuter,
   type DefaultTreeAdapterTypes as Dom,
 } from "parse5";
 import { SiteError } from "./types";
@@ -74,8 +75,9 @@ export function safeLink(href: string): string | null {
   const link = href.trim();
   if (/^#[\w-]*$/.test(link)) return link;
   // Browsers ignore tabs, newlines and case in a scheme. So does URL, which is why it decides.
-  const url = URL.parse(link);
-  return url && ["http:", "https:", "mailto:", "tel:"].includes(url.protocol) ? url.href : null;
+  if (!URL.canParse(link)) return null;
+  const url = new URL(link);
+  return ["http:", "https:", "mailto:", "tel:"].includes(url.protocol) ? url.href : null;
 }
 
 /** Classes become CSS, so they could load images, break out of the style tag or cut it short. */
@@ -267,6 +269,54 @@ export function withoutHidden(html: string): string {
     if (attribute(node, "hidden") !== undefined) tree.detachNode(node);
   }
   return serialize(root);
+}
+
+/** The outermost elements marked `hidden`, with a few of their words to tell them apart. */
+export function hiddenElements(html: string): { id: string; label: string }[] {
+  const found: { id: string; label: string }[] = [];
+  const look = (parent: Dom.ParentNode) => {
+    for (const node of parent.childNodes) {
+      if (!tree.isElementNode(node)) continue;
+      const id = attribute(node, "data-id");
+      if (id && attribute(node, "hidden") !== undefined) {
+        const image = [...elements({ ...parent, childNodes: [node] })].find((n) => n.tagName === "img");
+        found.push({ id, label: short(words(node)) || (image && attribute(image, "alt")) || "Image" });
+      } else look(node);
+    }
+  };
+  look(parse(html));
+  return found;
+}
+
+const words = (node: Dom.Node): string => {
+  if (tree.isTextNode(node)) return node.value;
+  return "childNodes" in node ? node.childNodes.map(words).join(" ") : "";
+};
+
+export type ElementChange = {
+  /** Given an attribute's value now, returns the new one. Null takes it off. */
+  attributes?: Record<string, (now: string | null) => string | null>;
+  /** New HTML for what's inside. */
+  content?: string;
+};
+
+/** One element's HTML with something changed, ready for `updateElement`. Null if it isn't here. */
+export function changedElement(
+  html: string,
+  id: string,
+  { attributes = {}, content }: ElementChange,
+): string | null {
+  const node = [...elements(parse(html))].find((n) => attribute(n, "data-id") === id);
+  if (!node) return null;
+  for (const [name, change] of Object.entries(attributes)) {
+    const value = change(attribute(node, name) ?? null);
+    const attr = node.attrs.find((a) => a.name === name);
+    if (value === null) node.attrs = node.attrs.filter((a) => a !== attr);
+    else if (attr) attr.value = value;
+    else node.attrs.push({ name, value });
+  }
+  if (content !== undefined) node.childNodes = parse(content, node.tagName).childNodes;
+  return serializeOuter(node);
 }
 
 /** Swaps one element for new HTML, which keeps the id. Null if the element isn't here. */
