@@ -5,19 +5,23 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalSt
 import { Button } from "@/components/button";
 import { Confirm } from "@/components/confirm";
 import { Logo } from "@/components/logo";
-import type { Autosave, History } from "@/lib/site/autosave";
+import { MAX_UNDO, type Autosave, type History } from "@/lib/site/autosave";
+import type { Build } from "@/lib/site/build";
 import { deleteSection, setSectionHidden, setTheme, type Change } from "@/lib/site/change";
 import { duplicateSection, setContent, stepSection } from "@/lib/site/edit";
 import type { Site } from "@/lib/site/types";
 import { Canvas, type Device } from "./canvas";
 import type { Selected, TextResult } from "./canvas-dom";
+import { buildWords, ChatPanel } from "./chat-panel";
 import { IconButton, Segments } from "./icon-button";
 import { LookPanel } from "./look-panel";
+import { keepStyles } from "./open-sites";
 import { SaveProblem, saveWords } from "./save-status";
 import { SectionsPanel } from "./sections-panel";
 import { Toast, type Message } from "./toast";
 import { Toolbar } from "./toolbar";
 import { useAutosave } from "./use-autosave";
+import { useBuild, type BuildState } from "./use-build";
 import { useSite, type EditKind } from "./use-site";
 
 /** Makes one change. With a message, it shows that and offers to undo. Null if nothing changed. */
@@ -39,24 +43,36 @@ const tabs = [["look", "Look"], ["sections", "Sections"]] as const;
 
 // The same width as --breakpoint-desk.
 const smallScreen = "(width < 56.25rem)";
+/** With both panels open, this leaves too little of the page. */
+const narrowScreen = "(width < 75rem)";
 
-function useSmallScreen() {
+function useMedia(query: string) {
   return useSyncExternalStore(
     (onChange) => {
-      const media = window.matchMedia(smallScreen);
+      const media = window.matchMedia(query);
       media.addEventListener("change", onChange);
       return () => media.removeEventListener("change", onChange);
     },
-    () => window.matchMedia(smallScreen).matches,
+    () => window.matchMedia(query).matches,
     () => false,
   );
 }
+
+/** A panel beside the page, or on a phone a sheet over its lower half. */
+const panelClasses = (isOpen: boolean) =>
+  `flex shrink-0 flex-col bg-surface duration-500 ease-settle max-desk:fixed max-desk:inset-x-0 max-desk:bottom-0 max-desk:z-50 max-desk:h-[56dvh] max-desk:rounded-t-card max-desk:border-t max-desk:border-line-strong ${
+    isOpen
+      ? "max-desk:transition-transform"
+      : "max-desk:pointer-events-none max-desk:invisible max-desk:translate-y-full max-desk:transition-[translate,visibility]"
+  }`;
 
 export function Editor({
   siteId,
   revision,
   history,
   canvas,
+  styles: firstStyles,
+  build,
   unsaved,
 }: {
   siteId: string;
@@ -66,13 +82,17 @@ export function Editor({
   history: History;
   /** The page's first HTML, from `renderCanvas`. */
   canvas: string;
+  /** CSS the page needs besides that, from when the editor was left with unsaved edits. */
+  styles?: string;
+  /** How far the AI build is, if the AI made this site. */
+  build: Build | null;
   /** Carries on with this one's edits, which `history` has too. */
   unsaved?: Autosave;
 }) {
   const router = useRouter();
   const [message, setMessage] = useState<Message | null>(null);
   const saving = useAutosave(siteId, revision, history, canvas, unsaved);
-  const { site, canUndo, apply, undo } = useSite(siteId, history, saving.change, (text) =>
+  const { site, adopt, canUndo, apply, undo } = useSite(siteId, history, saving.autosave.change, (text) =>
     setMessage({ text, canUndo: false }),
   );
   const [asking, setAsking] = useState<"load" | "leave" | null>(null);
@@ -81,11 +101,40 @@ export function Editor({
   const [device, setDevice] = useState<Device>("desktop");
   const [preview, setPreview] = useState(false);
   const [tab, setTab] = useState<Tab>("look");
-  const [panelOpen, setPanelOpen] = useState(true);
-  /** On a phone the panel is a sheet, closed until someone asks for it. */
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const closeSheet = useRef<HTMLButtonElement>(null);
-  const isSmall = useSmallScreen();
+  /** Null until someone opens or closes it. */
+  const [panelWish, setPanelOpen] = useState<boolean | null>(null);
+  /** On a phone the panels are sheets, closed until someone asks for one. */
+  const [sheet, setSheet] = useState<"chat" | "panel" | null>(null);
+  const sheetOpen = sheet !== null;
+  const closeChat = useRef<HTMLButtonElement>(null);
+  const closePanel = useRef<HTMLButtonElement>(null);
+  const isSmall = useMedia(smallScreen);
+  const isNarrow = useMedia(narrowScreen);
+  const panelOpen = panelWish ?? !isNarrow;
+  const [styles, setStyles] = useState(firstStyles);
+
+  const { state: building, carryOn } = useBuild(siteId, build, {
+    prepare: () => saving.autosave.settle(),
+    onSaved({ site: next, revision: nextRevision, css }, isFirst) {
+      const { site: before, past } = saving.autosave.history;
+      // The server keeps the same step, so that Undo goes back to edits made before continuing.
+      const steps = isFirst && past.length > 0 ? [...past, before].slice(-MAX_UNDO) : past;
+      const history = { site: next, past: steps };
+      saving.autosave.adopt(nextRevision, history);
+      adopt(history);
+      setStyles(css);
+      keepStyles(siteId, css);
+      // Scrolls to what was just written.
+      const added = next.sections.at(-1);
+      if (added) setSelected({ kind: "section", id: added.id, reveal: true });
+    },
+    onEnd() {
+      setSelected(null);
+    },
+  });
+  const isBuilding = building?.status === "building";
+  /** The page can only be looked at, either because someone asked or because the AI is writing it. */
+  const readOnly = preview || isBuilding;
 
   const shown = useMemo(
     () => (triedAccent ? setTheme(site, { colors: { accent: triedAccent } }).site : site),
@@ -137,26 +186,26 @@ export function Editor({
   function togglePreview() {
     setPreview(!preview);
     setSelected(null);
-    setSheetOpen(false);
+    setSheet(null);
     setMessage(null);
   }
 
   function openPanel(next: Tab) {
     setTab(next);
-    if (isSmall) setSheetOpen(true);
+    if (isSmall) setSheet("panel");
     else setPanelOpen(true);
   }
 
   function handleKey(event: KeyboardEvent) {
     if (event.key === "Escape") {
       if (preview) togglePreview();
-      else if (sheetOpen) setSheetOpen(false);
-      else setSelected(null);
+      else if (sheetOpen) setSheet(null);
+      else if (!isBuilding) setSelected(null);
     } else if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z") {
       // A field being typed in has an undo of its own.
       if ((event.target as Element | null)?.closest?.("input:not([type=color]), textarea")) return;
       event.preventDefault();
-      if (!preview) goBack();
+      if (!readOnly) goBack();
     }
   }
 
@@ -168,8 +217,8 @@ export function Editor({
   }, []);
 
   useEffect(() => {
-    if (sheetOpen) closeSheet.current?.focus();
-  }, [sheetOpen]);
+    if (sheet) (sheet === "chat" ? closeChat : closePanel).current?.focus();
+  }, [sheet]);
 
   // These edits would be lost. Any others are still saved after leaving.
   const isStuck = saving.state.status === "conflict" || saving.state.status === "refused";
@@ -200,11 +249,11 @@ export function Editor({
         </div>
         <div className="flex items-center justify-end gap-2">
           {!preview && (
-            <IconButton icon="undo" label="Undo" off={!canUndo} onClick={goBack}>
+            <IconButton icon="undo" label="Undo" off={!canUndo || isBuilding} onClick={goBack}>
               <span className="max-desk:hidden">Undo</span>
             </IconButton>
           )}
-          <Button variant="secondary" className="desk:min-h-9" onClick={togglePreview}>
+          <Button variant="secondary" className="disabled:opacity-35 desk:min-h-9" disabled={isBuilding} onClick={togglePreview}>
             {preview ? "Exit preview" : "Preview"}
           </Button>
           {!preview && (
@@ -221,13 +270,24 @@ export function Editor({
 
       <SaveProblem state={saving.state} onLoadLatest={() => setAsking("load")} />
 
-      <div className="flex min-h-0 *:first:flex-1">
+      <div className="flex min-h-0">
+        {!preview && (
+          <aside aria-label="Chat" className={`${panelClasses(sheet === "chat")} desk:w-80 desk:border-r desk:border-line`}>
+            <div className="flex min-h-14 items-center justify-between border-b border-line py-2 pr-2 pl-4">
+              <h2 className="text-sm font-medium">Chat</h2>
+              <IconButton ref={closeChat} icon="close" label="Close" onClick={() => setSheet(null)} className="desk:hidden" />
+            </div>
+            <ChatPanel building={building} onContinue={carryOn} />
+          </aside>
+        )}
         <Canvas
           html={canvas}
+          styles={styles}
           site={shown}
+          building={isBuilding}
           device={device}
           fill={isSmall}
-          preview={preview}
+          preview={readOnly}
           selected={selected}
           onSelect={setSelected}
           onText={finishText}
@@ -247,7 +307,10 @@ export function Editor({
             )
           }
         >
-          {isEmpty && (
+          {isEmpty && building && building.status !== "done" && (
+            <BuildStart state={building} onContinue={carryOn} />
+          )}
+          {isEmpty && (!building || building.status === "done") && (
             <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 bg-bg p-6 text-center">
               <h2 className="text-heading">Nothing on the page</h2>
               <p className="max-w-xs text-soft">Every section is hidden or deleted.</p>
@@ -268,21 +331,18 @@ export function Editor({
         {!preview && (
           <aside
             aria-label="Look and sections"
-            className={`flex shrink-0 flex-col bg-surface duration-500 ease-settle max-desk:fixed max-desk:inset-x-0 max-desk:bottom-0 max-desk:z-50 max-desk:h-[56dvh] max-desk:rounded-t-card max-desk:border-t max-desk:border-line-strong desk:w-75 desk:border-l desk:border-line ${
-              sheetOpen
-                ? "max-desk:transition-transform"
-                : "max-desk:pointer-events-none max-desk:invisible max-desk:translate-y-full max-desk:transition-[translate,visibility]"
-            } ${panelOpen ? "" : "desk:hidden"}`}
+            inert={isBuilding}
+            className={`${panelClasses(sheet === "panel")} desk:w-75 desk:border-l desk:border-line inert:*:opacity-35 ${panelOpen ? "" : "desk:hidden"}`}
           >
             <div className="flex items-center gap-1 border-b border-line p-2">
               <div className="flex-1">
                 <Segments label="Panel" options={tabs} value={tab} onChange={setTab} />
               </div>
               <IconButton
-                ref={closeSheet}
+                ref={closePanel}
                 icon="close"
                 label="Close"
-                onClick={() => setSheetOpen(false)}
+                onClick={() => setSheet(null)}
                 className="desk:hidden"
               />
             </div>
@@ -304,9 +364,14 @@ export function Editor({
       </div>
 
       {!preview && (
-        <nav aria-label="Editor panels" className="grid grid-cols-2 gap-2 border-t border-line bg-surface p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] desk:hidden">
+        <nav aria-label="Editor panels" className="grid grid-cols-3 gap-2 border-t border-line bg-surface p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] desk:hidden">
+          {building && building.status !== "done" && (
+            // The chat says it too, but on a phone it is closed.
+            <p className="col-span-3 truncate px-1 pt-1 text-center text-sm text-soft">{buildWords(building)}</p>
+          )}
+          <Button variant="secondary" onClick={() => setSheet("chat")}>Chat</Button>
           {tabs.map(([id, name]) => (
-            <Button key={id} variant="secondary" onClick={() => openPanel(id)}>
+            <Button key={id} variant="secondary" disabled={isBuilding} className="disabled:opacity-35" onClick={() => openPanel(id)}>
               {name}
             </Button>
           ))}
@@ -321,7 +386,7 @@ export function Editor({
           onConfirm={() => {
             setAsking(null);
             // `OpenEditor` then brings the latest, now or when the editor is opened again.
-            saving.stop();
+            saving.autosave.stop();
             if (asking === "leave") router.push("/dashboard");
           }}
         >
@@ -329,6 +394,23 @@ export function Editor({
         </Confirm>
       )}
       <Toast message={message} onUndo={goBack} onClose={() => setMessage(null)} />
+    </div>
+  );
+}
+
+/** Over the page while it is still empty. The phone has no open chat, so the button is here too. */
+function BuildStart({ state, onContinue }: { state: BuildState; onContinue: () => void }) {
+  return (
+    <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 bg-bg p-6 text-center">
+      <h2 className={`text-heading ${state.status === "building" ? "animate-pulse" : ""}`}>
+        {state.status === "building" ? "Building your page" : "The build stopped"}
+      </h2>
+      <p className="max-w-xs text-soft">{state.message ?? buildWords(state)}</p>
+      {state.status === "failed" && (
+        <Button className="mt-2 desk:hidden" onClick={onContinue}>
+          {state.build.brief ? "Continue" : "Try again"}
+        </Button>
+      )}
     </div>
   );
 }

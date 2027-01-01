@@ -6,8 +6,8 @@ import type { Autosave } from "@/lib/site/autosave";
  * dashboard notice.
  */
 
-/** An editor's autosave, and the page's first HTML it was opened with. */
-type OpenSite = { autosave: Autosave; canvas: string };
+/** An editor's autosave, the page's first HTML it was opened with, and the CSS that came later. */
+type OpenSite = { autosave: Autosave; canvas: string; styles?: string };
 
 const open = new Map<string, OpenSite>();
 const listeners = new Set<() => void>();
@@ -36,6 +36,12 @@ export function register(siteId: string, autosave: Autosave, canvas: string) {
   open.set(siteId, { autosave, canvas });
   listen();
   notify();
+}
+
+/** Keeps the CSS for what the AI wrote, in case the editor is left and opened again. */
+export function keepStyles(siteId: string, styles: string) {
+  const site = open.get(siteId);
+  if (site) site.styles = styles;
 }
 
 /** The newest revision saved from this tab, or -1 if the site wasn't opened here. */

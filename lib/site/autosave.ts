@@ -65,10 +65,15 @@ export function createAutosave({
   let isSending = false;
   let failures = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let waiting: ((isSaved: boolean) => void)[] = [];
 
   function show(next: SaveState) {
     if (next.status === state.status && next.status !== "refused") return;
     state = next;
+    if (next.status !== "saving") {
+      waiting.forEach((answer) => answer(next.status === "saved"));
+      waiting = [];
+    }
     onChange();
   }
 
@@ -142,6 +147,22 @@ export function createAutosave({
     /** Saves without waiting, such as when the tab is hidden or the connection is back. */
     flush() {
       if (state.status !== "saved" && state.status !== "refused") void sendNow();
+    },
+    /** Saves now, and says whether everything is saved. */
+    settle(): Promise<boolean> {
+      this.flush();
+      if (state.status !== "saving") return Promise.resolve(state.status === "saved");
+      return new Promise((answer) => waiting.push(answer));
+    },
+    /** Takes over a page the server changed and saved itself, as it does while the AI builds. */
+    adopt(newRevision: number, next: History) {
+      if (isOver()) return;
+      clearTimeout(timer);
+      unanswered = null;
+      revision = newRevision;
+      saved = latest = next;
+      show({ status: "saved" });
+      onChange();
     },
     /** Gives up what isn't saved. */
     stop() {

@@ -16,12 +16,13 @@ export default async function EditorPage({ params }: PageProps<"/editor/[siteId]
   await io();
   const saved = await getSite(userId, siteId);
   if (!saved) notFound();
-  const { site, revision, past } = saved;
+  const { site, revision, past, build } = saved;
   return (
     <OpenEditor
       siteId={siteId}
       revision={revision}
       history={{ site, past }}
+      build={build}
       canvas={await renderCanvas(site, past)}
     />
   );

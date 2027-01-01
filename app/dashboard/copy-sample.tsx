@@ -22,7 +22,7 @@ export function CopySample() {
 
   return (
     <form action={copy} className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <Button type="submit" disabled={isPending}>
+      <Button type="submit" variant="secondary" disabled={isPending}>
         <Icon name="plus" />
         {isPending ? "Copying…" : "Copy the sample portfolio"}
       </Button>

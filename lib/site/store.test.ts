@@ -35,16 +35,16 @@ const titles = (saved: { past: Site[] } | null) => saved?.past.map(({ info }) =>
 
 describe("saving", () => {
   test("gives a site and its undo steps back exactly as they were", async () => {
-    expect(await getSite(maya, siteId)).toEqual({ site: pages[0], revision: 0, past: [] });
+    expect(await getSite(maya, siteId)).toEqual({ site: pages[0], revision: 0, past: [], build: null });
     const draft = setTheme(pages[2], { mode: "dark" }).site;
     const result = await saveSite(maya, change({ draft, added: [pages[0], pages[1]] }));
     expect(result).toEqual({ status: "saved", revision: 1 });
 
     const saved = await getSite(maya, siteId);
-    expect(saved).toEqual({ site: draft, revision: 1, past: [pages[0], pages[1]] });
+    expect(saved).toEqual({ site: draft, revision: 1, past: [pages[0], pages[1]], build: null });
     // The editor compares pages as text, so the order of the properties matters too.
     expect(JSON.stringify(saved)).toBe(
-      JSON.stringify({ site: draft, revision: 1, past: [pages[0], pages[1]] }),
+      JSON.stringify({ site: draft, revision: 1, past: [pages[0], pages[1]], build: null }),
     );
     expect(await getDraft(maya, siteId)).toEqual(draft);
   });
@@ -75,7 +75,7 @@ describe("saving", () => {
     ]);
     expect(results.map(({ status }) => status).sort()).toEqual(["conflict", "saved"]);
     const winner = results[0].status === "saved" ? pages[5] : pages[6];
-    expect(await getSite(maya, siteId)).toEqual({ site: winner, revision: 1, past: [pages[0]] });
+    expect(await getSite(maya, siteId)).toEqual({ site: winner, revision: 1, past: [pages[0]], build: null });
   });
 });
 
@@ -139,7 +139,7 @@ describe("ownership", () => {
     expect(await getDraft(sam, siteId)).toBeNull();
     const save = change();
     expect(await saveSite(sam, save)).toMatchObject({ status: "refused" });
-    expect(await getSite(maya, siteId)).toEqual({ site: pages[0], revision: 0, past: [] });
+    expect(await getSite(maya, siteId)).toEqual({ site: pages[0], revision: 0, past: [], build: null });
 
     // Not even with the id of a save that got through.
     await saveSite(maya, save);
@@ -204,7 +204,7 @@ describe("what comes from a browser", () => {
     ["an undo step that's too big", () => change({ added: [big(51_000)] })],
   ])("refuses %s, and changes nothing", async (_name, input) => {
     expect(await saveSite(maya, input())).toMatchObject({ status: "refused", reason: expect.any(String) });
-    expect(await getSite(maya, siteId)).toEqual({ site: pages[0], revision: 0, past: [] });
+    expect(await getSite(maya, siteId)).toEqual({ site: pages[0], revision: 0, past: [], build: null });
   });
 
   test("saves 20 steps of nearly the largest size", async () => {

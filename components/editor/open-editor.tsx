@@ -3,11 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { History } from "@/lib/site/autosave";
+import type { Build } from "@/lib/site/build";
 import { Editor } from "./editor";
 import { EditorLoading } from "./editor-loading";
 import { savedRevision, saveStatus, subscribe, unsavedSite } from "./open-sites";
 
-type Page = { siteId: string; revision: number; history: History; canvas: string };
+type Page = { siteId: string; revision: number; history: History; canvas: string; build: Build | null };
 
 /** What the editor starts from: edits that were left unsaved here, or else the saved page. */
 function startFrom(page: Page, count: number) {
@@ -18,6 +19,7 @@ function startFrom(page: Page, count: number) {
         revision: left.autosave.revision,
         history: left.autosave.history,
         canvas: left.canvas,
+        styles: left.styles,
         unsaved: left.autosave,
       }
     : page;

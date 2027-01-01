@@ -4,6 +4,10 @@
  */
 const key = "folio:prompt";
 
+/** In characters. A long resume fits. */
+export const MAX_PROMPT = 20_000;
+export const tooLong = `That’s too long. Keep it under ${MAX_PROMPT.toLocaleString("en")} characters.`;
+
 /** Returns false when the browser blocks storage. Never throws. */
 export function savePrompt(prompt: string): boolean {
   try {

@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@ai-sdk/google": "^4.0.150",
     "@clerk/nextjs": "^7.15.3",
     "@opentelemetry/api-logs": "^0.223.0",
     "@opentelemetry/exporter-logs-otlp-http": "^0.303.0",
@@ -17,13 +18,15 @@
     "@opentelemetry/sdk-logs": "^3.2.0",
     "@posthog/next": "~0.11.1",
     "@prisma/orm-postgres": "8.0.1",
+    "ai": "^7.1.23",
     "next": "16.5.3",
     "parse5": "^8.1.1",
     "posthog-js": "^1.467.18",
     "posthog-node": "^5.74.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tailwindcss": "4.3.3"
+    "tailwindcss": "4.3.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.4",

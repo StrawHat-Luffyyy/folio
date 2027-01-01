@@ -63,8 +63,27 @@ export class PageView {
     this.finishText?.();
   }
 
-  /** Changes only what differs, so images don't reload and the page doesn't jump. */
-  show(site: Site) {
+  private sheet?: CSSStyleSheet;
+
+  /**
+   * Adds CSS for classes the page didn't have when it was opened. The page's policy refuses new
+   * style tags. A sheet made by script isn't one, and it comes after the first CSS.
+   */
+  setStyles(css: string) {
+    const view = this.doc.defaultView as (Window & typeof globalThis) | null;
+    if (!view) return;
+    if (!this.sheet) {
+      this.sheet = new view.CSSStyleSheet();
+      this.doc.adoptedStyleSheets = [this.sheet];
+    }
+    this.sheet.replaceSync(css);
+  }
+
+  /**
+   * Changes only what differs, so images don't reload and the page doesn't jump. With `arrive`, new
+   * sections settle into place.
+   */
+  show(site: Site, arrive = false) {
     this.site = site;
     const root = this.doc.documentElement;
     for (const [name, value] of Object.entries(themeValues(site.theme))) {
@@ -76,12 +95,19 @@ export class PageView {
     let place = this.main.firstElementChild;
     for (const { id, html, hidden } of site.sections) {
       if (hidden) continue;
+      const isNew = !old.has(id);
       const section = old.get(id) ?? this.doc.createElement("section");
       old.delete(id);
       section.id = id;
       if (this.shown.get(section) !== html) this.fill(section, html);
       if (section === place) place = place.nextElementSibling;
       else this.main.insertBefore(section, place);
+      if (isNew && arrive && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        section.animate([{ opacity: 0, transform: "translateY(2rem)" }, {}], {
+          duration: 900,
+          easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+        });
+      }
     }
     for (const section of old.values()) section.remove();
   }

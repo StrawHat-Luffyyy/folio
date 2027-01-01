@@ -47,5 +47,11 @@ export function useSite(
     if (earlier) keep({ site: restoreSite(earlier).site, past: past.slice(0, -1) });
   }
 
-  return { site: history.site, canUndo: history.past.length > 0, apply, undo };
+  /** Shows a page that was changed and saved by the server. */
+  function adopt(next: History) {
+    latest.current = next;
+    setHistory(next);
+  }
+
+  return { site: history.site, adopt, canUndo: history.past.length > 0, apply, undo };
 }

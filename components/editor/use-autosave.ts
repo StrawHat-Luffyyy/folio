@@ -39,5 +39,5 @@ export function useAutosave(
     () => autosave.state,
     () => autosave.state,
   );
-  return { state, change: autosave.change, stop: autosave.stop };
+  return { state, autosave };
 }

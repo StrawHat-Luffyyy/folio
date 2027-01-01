@@ -2,7 +2,8 @@ import "server-only";
 import { or } from "@prisma/orm-postgres/orm-client";
 import { database } from "@/lib/db";
 import { MAX_UNDO, type Save, type SaveResult } from "./autosave";
-import { restoreSite } from "./change";
+import { readBuild, type Build } from "./build";
+import { createSite as newSite, restoreSite } from "./change";
 import { SiteError, type Site } from "./types";
 
 /*
@@ -13,7 +14,7 @@ import { SiteError, type Site } from "./types";
 
 export type SiteSummary = { id: string; title: string; revision: number; updatedAt: Date };
 /** `past` is what Undo goes back to, oldest first. */
-export type SavedSite = { site: Site; revision: number; past: Site[] };
+export type SavedSite = { site: Site; revision: number; past: Site[]; build: Build | null };
 
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -46,7 +47,7 @@ export async function getDraft(userId: string, siteId: string): Promise<Site | n
 export async function getSite(userId: string, siteId: string): Promise<SavedSite | null> {
   if (!ID.test(siteId)) return null;
   const row = await database()
-    .orm.public.Site.select("draft", "revision")
+    .orm.public.Site.select("draft", "revision", "build")
     // In the same query, so a save in between can't leave the two out of step.
     .include("versions", (version) =>
       version.select("draft").orderBy((v) => v.number.asc()),
@@ -58,6 +59,7 @@ export async function getSite(userId: string, siteId: string): Promise<SavedSite
       site: read(row.draft),
       revision: row.revision,
       past: row.versions.map(({ draft }) => read(draft)),
+      build: readBuild(row.build),
     }
   );
 }
@@ -95,23 +97,7 @@ export async function saveSite(userId: string, input: unknown): Promise<SaveResu
       updatedAt: new Date(),
     });
     if (count === 0) return false;
-    if (undone === 0 && added.length === 0) return true;
-
-    const steps = await orm.public.Version.select("number")
-      .where({ siteId })
-      .orderBy((v) => v.number.asc())
-      .all();
-    const kept = steps.slice(0, Math.max(steps.length - undone, 0));
-    const last = kept.at(-1)?.number ?? 0;
-    const first = last + added.length - MAX_UNDO;
-    await orm.public.Version.where({ siteId })
-      .where((v) => or(v.number.gt(last), v.number.lte(first)))
-      .deleteAndCount();
-    if (added.length > 0) {
-      await orm.public.Version.createAndCount(
-        added.map((step, i) => ({ siteId, number: last + i + 1, draft: step })),
-      );
-    }
+    await changeSteps(orm, siteId, undone, added);
     return true;
   });
   if (isSaved) return { status: "saved", revision: next };
@@ -124,6 +110,108 @@ export async function saveSite(userId: string, input: unknown): Promise<SaveResu
   // This very save got through before, and only the answer was lost.
   if (now.lastSaveId === saveId && now.revision === next) return { status: "saved", revision: next };
   return { status: "conflict" };
+}
+
+type Transaction = Parameters<Parameters<ReturnType<typeof database>["transaction"]>[0]>[0];
+
+/** Takes off the newest undo steps and adds others, keeping no more than `MAX_UNDO`. */
+async function changeSteps(orm: Transaction["orm"], siteId: string, undone: number, added: Site[]) {
+  if (undone === 0 && added.length === 0) return;
+  const steps = await orm.public.Version.select("number")
+    .where({ siteId })
+    .orderBy((v) => v.number.asc())
+    .all();
+  const kept = steps.slice(0, Math.max(steps.length - undone, 0));
+  const last = kept.at(-1)?.number ?? 0;
+  const first = last + added.length - MAX_UNDO;
+  await orm.public.Version.where({ siteId })
+    .where((v) => or(v.number.gt(last), v.number.lte(first)))
+    .deleteAndCount();
+  if (added.length > 0) {
+    await orm.public.Version.createAndCount(
+      added.map((step, i) => ({ siteId, number: last + i + 1, draft: step })),
+    );
+  }
+}
+
+/* AI builds and requests. */
+
+/** Makes an empty site for the AI to build from this prompt. */
+export async function createBuild(userId: string, prompt: string): Promise<string> {
+  const build: Build = { requestId: crypto.randomUUID(), prompt, brief: null, done: 0, activeMs: 0 };
+  const { id } = await database()
+    .orm.public.Site.select("id")
+    .create({ userId, draft: newSite({ info: { title: "New site" } }).site, build });
+  return id;
+}
+
+/**
+ * Saves the page together with how far its build is. Returns the new revision, or null if the site
+ * was saved from somewhere else in the meantime.
+ */
+export async function saveBuild(
+  userId: string,
+  siteId: string,
+  { revision, site, build, step }: { revision: number; site: Site; build: Build; step?: Site },
+): Promise<number | null> {
+  const draft = read(site);
+  const now = new Date();
+  const isSaved = await database().transaction(async ({ orm }) => {
+    const count = await orm.public.Site.where({ id: siteId, userId, revision }).updateAndCount({
+      draft,
+      build,
+      revision: revision + 1,
+      lastSaveId: null,
+      updatedAt: now,
+    });
+    if (count === 0) return false;
+    if (step) await changeSteps(orm, siteId, 0, [step]);
+    // Shows that the request is still going.
+    await orm.public.AiUsage.where({ id: build.requestId, userId }).updateAndCount({ updatedAt: now });
+    return true;
+  });
+  return isSaved ? revision + 1 : null;
+}
+
+type AiRequest = { id: string; userId: string; siteId: string; kind: "build" | "edit" };
+
+/** Longer than one section can take, with its retries. After this a request has died. */
+const STALE_AFTER = 10 * 60_000;
+
+/**
+ * Reserves an AI request before a model is called. One that failed can be taken up again. False if
+ * it is already running or done, so that two tabs can't do the same work twice.
+ */
+export async function reserveRequest({ id, userId, siteId, kind }: AiRequest): Promise<boolean> {
+  const now = new Date();
+  const { AiUsage } = database().orm.public;
+  const mine = { id, userId, siteId, kind };
+  const again = { status: "reserved", updatedAt: now };
+  if (await AiUsage.where({ ...mine, status: "failed" }).updateAndCount(again)) return true;
+  const isStale = new Date(now.getTime() - STALE_AFTER);
+  if (
+    await AiUsage.where({ ...mine, status: "reserved" })
+      .where((request) => request.updatedAt.lt(isStale))
+      .updateAndCount(again)
+  ) {
+    return true;
+  }
+  if (await AiUsage.select("id").where({ id }).first()) return false;
+  try {
+    await AiUsage.select("id").create({ ...mine, month: now.toISOString().slice(0, 7), status: "reserved" });
+    return true;
+  } catch (error) {
+    // Another tab was a moment earlier.
+    if (await AiUsage.select("id").where({ id }).first()) return false;
+    throw error;
+  }
+}
+
+/** Says how a reserved request ended. */
+export async function finishRequest(userId: string, id: string, status: "completed" | "failed") {
+  await database()
+    .orm.public.AiUsage.where({ id, userId, status: "reserved" })
+    .updateAndCount({ status, updatedAt: new Date() });
 }
 
 /** Whether it has the shape of a save. The pages in it are checked by `restoreSite`. */

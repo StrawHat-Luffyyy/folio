@@ -222,3 +222,48 @@ describe("when a save fails", () => {
     expect(sent).toHaveLength(0);
   });
 });
+
+describe("when the AI needs the page", () => {
+  test("settling saves at once, and waits for the answer", async () => {
+    const { autosave, sent, answer } = setUp();
+    autosave.change(edited);
+    const settled = autosave.settle();
+    expect(sent).toHaveLength(1);
+    await answer({ status: "saved", revision: 5 });
+    expect(await settled).toBe(true);
+    expect(await autosave.settle()).toBe(true);
+  });
+
+  test("settling waits for edits made while a save was on its way", async () => {
+    const { autosave, sent, answer } = setUp();
+    autosave.change(edited);
+    const settled = autosave.settle();
+    autosave.change(editedTwice);
+    await answer({ status: "saved", revision: 5 });
+    await wait(0);
+    expect(sent).toHaveLength(2);
+    await answer({ status: "saved", revision: 6 });
+    expect(await settled).toBe(true);
+  });
+
+  test.each<SaveResult | Error>([{ status: "conflict" }, { status: "signed-out" }, offline])(
+    "settling says so when saving didn't work",
+    async (result) => {
+      const { autosave, answer } = setUp();
+      autosave.change(edited);
+      const settled = autosave.settle();
+      await answer(result);
+      expect(await settled).toBe(false);
+    },
+  );
+
+  test("carries on from a page the server saved", async () => {
+    const { autosave, sent } = setUp();
+    autosave.adopt(9, { site: c, past: [a] });
+    await wait(5000);
+    expect(sent).toHaveLength(0);
+    autosave.change({ site: d, past: [a, c] });
+    await wait(1000);
+    expect(sent).toMatchObject([{ revision: 9, draft: d, undone: 0, added: [c] }]);
+  });
+});
