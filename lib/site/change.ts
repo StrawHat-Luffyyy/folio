@@ -15,6 +15,8 @@ export type NewSection = { name: string; html: string };
 export type ThemeChange = Partial<Omit<Theme, "colors">> & { colors?: Partial<Theme["colors"]> };
 
 const MAX_SECTIONS = 40;
+/** A whole page, in bytes of JSON. Twenty undo steps of this size still fit in one save. */
+const MAX_SIZE = 150_000;
 /** What `freeId` makes. */
 const SECTION_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -135,7 +137,7 @@ export function updateElement(site: Site, elementId: string, html: string): Chan
 }
 
 /**
- * Goes back to an earlier version of a site, such as for undo. Everything in it is checked and
+ * Takes in a whole site, such as one to save or to go back to. Everything in it is checked and
  * cleaned again, because it can come from a browser. Ids, names and hidden flags stay.
  */
 export function restoreSite(earlier: Site): Change {
@@ -159,7 +161,15 @@ export function restoreSite(earlier: Site): Change {
     taken.push(...elementIds(cleaned.html));
     sections.push({ id, name: text(name, "section name", 60), hidden, html: cleaned.html });
   }
-  return { site: { ...site, sections }, removed: [...removed] };
+  return { site: checkSize({ ...site, sections }), removed: [...removed] };
+}
+
+/** Returns the site if it's small enough to save. */
+export function checkSize(site: Site): Site {
+  if (new TextEncoder().encode(JSON.stringify(site)).length > MAX_SIZE) {
+    throw new SiteError("That makes the page too big to save. Remove something first.");
+  }
+  return site;
 }
 
 const done = (site: Site): Change => ({ site, removed: [] });

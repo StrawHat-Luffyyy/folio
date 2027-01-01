@@ -13,10 +13,12 @@ export async function renderPage(site: Site): Promise<string> {
 
 /**
  * The page inside the editor. Its CSS already covers every theme and every toolbar button, so
- * hand edits need no server. Hidden elements are in it, hidden sections only in its CSS.
+ * hand edits need no server. Hidden elements are in it, hidden sections only in its CSS. So are
+ * the earlier versions in `past`, because Undo can bring back a section that's gone by now.
  */
-export async function renderCanvas(site: Site): Promise<string> {
-  const css = await compileStyles(site.theme, site.sections.map(({ html }) => html).join("\n"), {
+export async function renderCanvas(site: Site, past: Site[] = []): Promise<string> {
+  const html = new Set([site, ...past].flatMap(({ sections }) => sections.map((s) => s.html)));
+  const css = await compileStyles(site.theme, [...html].join("\n"), {
     classes: toolbarClasses,
     fonts: allFonts,
   });

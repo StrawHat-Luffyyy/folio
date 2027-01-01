@@ -1,7 +1,7 @@
 import { Logo } from "@/components/logo";
 
 /** The editor's frame, empty, so nothing jumps when it arrives. */
-export default function Loading() {
+export function EditorLoading() {
   return (
     <div className="grid h-dvh grid-rows-[3.5rem_minmax(0,1fr)]">
       <header className="flex items-center border-b border-line bg-surface px-3 desk:px-4">
