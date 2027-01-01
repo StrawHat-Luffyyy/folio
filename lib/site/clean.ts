@@ -207,9 +207,11 @@ function cleanAttributes(node: Dom.Element, { used, removed }: Pass) {
       if (isOwnImage(value)) attrs.push({ name, value });
       else removed.add(`image from ${short(value)}`);
     } else if (name === "class") {
-      const classes = value.split(/\s+/).filter(Boolean);
-      const safe = classes.filter(isSafeClass);
-      for (const bad of classes) if (!safe.includes(bad)) removed.add(`class ${short(bad)}`);
+      const safe: string[] = [];
+      for (const item of value.split(/\s+/).filter(Boolean)) {
+        if (isSafeClass(item)) safe.push(item);
+        else removed.add(`class ${short(item)}`);
+      }
       if (safe.length) attrs.push({ name, value: safe.join(" ") });
     } else {
       attrs.push({ name, value });
@@ -295,6 +297,12 @@ export function replaceElement(
 
   tree.insertBefore(holder, element, target);
   tree.detachNode(target);
-  const whole = cleanHtml(serialize(root), { taken: takenElsewhere });
+  const joined = serialize(root);
+  // Browsers move some elements, such as a div in a paragraph. That could carry text out of a
+  // hidden element, so the new one has to stay where it was put.
+  if (serialize(parse(joined)) !== joined) {
+    throw new SiteError("That kind of element can't go there. Replace the one around it instead.");
+  }
+  const whole = cleanHtml(joined, { taken: takenElsewhere });
   return { html: whole.html, removed: [...new Set([...cleaned.removed, ...whole.removed])] };
 }

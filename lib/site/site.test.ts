@@ -14,7 +14,7 @@ import {
 } from "./change";
 import { classNames, elementIds } from "./clean";
 import { renderPage } from "./render";
-import { samplePortfolio } from "./sample";
+import { sample, samplePortfolio } from "./sample";
 import { corners, pairings, readableOn, type PairingId } from "./theme";
 import type { Site } from "./types";
 
@@ -87,6 +87,15 @@ describe("changing a site", () => {
     expect(idOf(next, "Two")).toBe(two);
   });
 
+  test("an update can't push hidden text out into the open", () => {
+    const html = `<p hidden><span>x</span>KEEP</p>`;
+    const secret = createSite({ sections: [{ name: "A", html }] }).site;
+    const span = idOf(secret, "x");
+    // A browser ends a paragraph where a div starts, so the rest would no longer be hidden.
+    expect(() => updateElement(secret, span, "<div>R</div>")).toThrow(/can't go there/);
+    expect(updateElement(secret, span, "<b>R</b>").site.sections[0].html).toMatch(/>R<\/b>KEEP<\/p>$/);
+  });
+
   test("table cells can be updated", () => {
     const table = createSite({
       sections: [{ name: "Hours", html: "<table><tr><td>Mon</td><td>9</td></tr></table>" }],
@@ -140,8 +149,7 @@ describe("turning a site into a page", () => {
       const selector = `.${name.replace(/[^\w-]/g, "\\$&")}`;
       expect(css.includes(selector), name).toBe(true);
     }
-    const again = createSite({ sections: samplePortfolio.sections });
-    expect(again.removed).toEqual([]);
+    expect(sample.removed).toEqual([]);
   });
 
   test("only theme colors exist as classes", async () => {

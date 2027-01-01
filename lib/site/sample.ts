@@ -15,8 +15,7 @@ const project = (name: string, year: string, about: string, tools: string) => `
 const skill = (name: string) =>
   `<li class="rounded-full border border-line px-4 py-2">${name}</li>`;
 
-/** A hand-written portfolio for Maya Okafor, the made-up engineer from the landing page. */
-export const samplePortfolio = createSite({
+export const sample = createSite({
   info: {
     title: "Maya Okafor, frontend engineer",
     description:
@@ -97,4 +96,7 @@ export const samplePortfolio = createSite({
 </footer>`,
     },
   ],
-}).site;
+});
+
+/** A hand-written portfolio for Maya Okafor, the made-up engineer from the landing page. */
+export const samplePortfolio = sample.site;
