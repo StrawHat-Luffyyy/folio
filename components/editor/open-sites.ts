@@ -6,7 +6,10 @@ import type { Autosave } from "@/lib/site/autosave";
  * dashboard notice.
  */
 
-const open = new Map<string, Autosave>();
+/** An editor's autosave, and the page's first HTML it was opened with. */
+type OpenSite = { autosave: Autosave; canvas: string };
+
+const open = new Map<string, OpenSite>();
 const listeners = new Set<() => void>();
 const lastCalls = new Set<() => void>();
 let isListening = false;
@@ -25,31 +28,37 @@ export function beforeLeaving(lastCall: () => void) {
   return () => void lastCalls.delete(lastCall);
 }
 
-/** Tries a waiting save again now. */
-export const flush = (siteId: string) => open.get(siteId)?.flush();
-
-export function register(siteId: string, autosave: Autosave) {
-  const before = open.get(siteId);
+export function register(siteId: string, autosave: Autosave, canvas: string) {
+  const before = open.get(siteId)?.autosave;
   if (before === autosave) return;
   // One site has one editor in a tab. The one that comes later started from what was saved.
   before?.stop();
-  open.set(siteId, autosave);
+  open.set(siteId, { autosave, canvas });
   listen();
   notify();
 }
 
 /** The newest revision saved from this tab, or -1 if the site wasn't opened here. */
-export const savedRevision = (siteId: string) => open.get(siteId)?.revision ?? -1;
+export const savedRevision = (siteId: string) => open.get(siteId)?.autosave.revision ?? -1;
 
 export function saveStatus(siteId: string) {
-  return open.get(siteId)?.state.status ?? "saved";
+  return open.get(siteId)?.autosave.state.status ?? "saved";
+}
+
+const isDone = ({ autosave: { state } }: OpenSite) =>
+  state.status === "saved" || state.status === "stopped";
+
+/** The site as it was left, if it has edits that aren't saved. */
+export function unsavedSite(siteId: string) {
+  const site = open.get(siteId);
+  return site && !isDone(site) ? site : null;
 }
 
 /** These outlive the editor, because a save can still be on its way after leaving it. */
 function listen() {
   if (isListening) return;
   isListening = true;
-  const flushAll = () => open.forEach((autosave) => autosave.flush());
+  const flushAll = () => open.forEach(({ autosave }) => autosave.flush());
   window.addEventListener("online", flushAll);
   window.addEventListener("focus", flushAll);
   document.addEventListener("visibilitychange", flushAll);
@@ -57,7 +66,6 @@ function listen() {
     // One listener for both, because the browser runs several in the order they were added.
     lastCalls.forEach((lastCall) => lastCall());
     flushAll();
-    const isSaved = ({ state }: Autosave) => state.status === "saved" || state.status === "stopped";
-    if (![...open.values()].every(isSaved)) event.preventDefault();
+    if (![...open.values()].every(isDone)) event.preventDefault();
   });
 }

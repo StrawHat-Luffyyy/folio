@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
+import { database } from "@/lib/db";
 import { createAutosave, type History, type Save } from "./autosave";
 import { createSite as newSite, restoreSite, setPageInfo, setTheme } from "./change";
 import { samplePortfolio } from "./sample";
@@ -172,10 +173,18 @@ describe("what comes from a browser", () => {
 
   test("unsafe HTML is stored clean, in the page and in its undo steps", async () => {
     expect(await saveSite(maya, change({ draft: unsafe, added: [unsafe] }))).toMatchObject({ status: "saved" });
+    const clean = /^<p data-id="\w+">Hi<\/p>$/;
+    // Straight from the tables, because `getSite` cleans what it reads.
+    const { Site: sites, Version: versions } = database().orm.public;
+    const stored = [
+      ...(await sites.select("draft").where({ id: siteId }).all()),
+      ...(await versions.select("draft").where({ siteId }).all()),
+    ];
+    expect(stored).toHaveLength(2);
+    for (const { draft } of stored) expect((draft as Site).sections[0].html).toMatch(clean);
+
     const saved = (await getSite(maya, siteId))!;
-    for (const { sections } of [saved.site, ...saved.past]) {
-      expect(sections[0].html).toMatch(/^<p data-id="\w+">Hi<\/p>$/);
-    }
+    for (const { sections } of [saved.site, ...saved.past]) expect(sections[0].html).toMatch(clean);
   });
 
   test.each([

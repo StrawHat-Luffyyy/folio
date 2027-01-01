@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalSt
 import { Button } from "@/components/button";
 import { Confirm } from "@/components/confirm";
 import { Logo } from "@/components/logo";
-import type { History } from "@/lib/site/autosave";
+import type { Autosave, History } from "@/lib/site/autosave";
 import { deleteSection, setSectionHidden, setTheme, type Change } from "@/lib/site/change";
 import { duplicateSection, setContent, stepSection } from "@/lib/site/edit";
 import type { Site } from "@/lib/site/types";
@@ -57,6 +57,7 @@ export function Editor({
   revision,
   history,
   canvas,
+  unsaved,
 }: {
   siteId: string;
   /** The saved revision this starts from. */
@@ -65,10 +66,12 @@ export function Editor({
   history: History;
   /** The page's first HTML, from `renderCanvas`. */
   canvas: string;
+  /** Carries on with this one's edits, which `history` has too. */
+  unsaved?: Autosave;
 }) {
   const router = useRouter();
   const [message, setMessage] = useState<Message | null>(null);
-  const saving = useAutosave(siteId, revision, history);
+  const saving = useAutosave(siteId, revision, history, canvas, unsaved);
   const { site, canUndo, apply, undo } = useSite(siteId, history, saving.change, (text) =>
     setMessage({ text, canUndo: false }),
   );
@@ -188,7 +191,7 @@ export function Editor({
           />
           <div className="min-w-0 border-l border-line-strong pl-3 text-[0.8125rem] leading-tight">
             <h1 className="ph-no-capture truncate font-medium">{site.info.title}</h1>
-            <p className="truncate text-muted">{saveWords[saving.state.status]}</p>
+            <p role="status" className="truncate text-muted">{saveWords[saving.state.status]}</p>
           </div>
         </div>
         <div className="flex gap-0.5 rounded-control bg-raised p-0.5 max-desk:hidden" role="group" aria-label="Page width">

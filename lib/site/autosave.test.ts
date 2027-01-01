@@ -118,6 +118,21 @@ describe("what it sends", () => {
       added: steps.slice(20),
     });
   });
+
+  test("sends the whole list when an old step was pushed out and newer ones were undone", async () => {
+    const steps = Array.from({ length: 21 }, (_, i) => page(`Step ${i}`));
+    const from = { site: steps[20], past: steps.slice(0, 20) };
+    // One edit pushed step 0 out, and then Undo was pressed twice.
+    expect(await send(from, { site: steps[19], past: steps.slice(1, 19) })).toMatchObject({
+      undone: 20,
+      added: steps.slice(1, 19),
+    });
+  });
+
+  test("sends the page alone when it changed and the undo steps didn't", async () => {
+    // 21 quick edits push the first page out, and then 20 undos stop at the second.
+    expect(await send(start, { site: b, past: [] })).toMatchObject({ draft: b, undone: 0, added: [] });
+  });
 });
 
 describe("when a save fails", () => {
@@ -163,6 +178,8 @@ describe("when a save fails", () => {
     await wait(60_000);
     expect(autosave.state.status).toBe("conflict");
     expect(sent).toHaveLength(1);
+    // The editor shows these again if it's reopened.
+    expect(autosave.history).toBe(editedTwice);
   });
 
   test("keeps the edits while signed out and sends them after signing in", async () => {

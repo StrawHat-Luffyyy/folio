@@ -83,7 +83,7 @@ export function createAutosave({
     clearTimeout(timer);
     if (isSending || isOver()) return;
     if (!unanswered) {
-      const steps = changedSteps(saved.past, latest.past);
+      const steps = changedSteps(saved, latest);
       if (!steps) return show({ status: "saved" });
       const save = { siteId, saveId: crypto.randomUUID(), revision, draft: latest.site, ...steps };
       unanswered = { save, history: latest };
@@ -105,7 +105,7 @@ export function createAutosave({
       revision = result.revision;
       saved = unanswered.history;
       unanswered = null;
-      if (changedSteps(saved.past, latest.past)) {
+      if (changedSteps(saved, latest)) {
         show({ status: "saving" });
         sendIn(0);
       } else {
@@ -123,6 +123,10 @@ export function createAutosave({
   return {
     get state() {
       return state;
+    },
+    /** The page with every edit, saved or not. */
+    get history() {
+      return latest;
     },
     /** The newest one saved from here. */
     get revision() {
@@ -147,12 +151,21 @@ export function createAutosave({
   };
 }
 
-/** How to get from one list of undo steps to another, or null if there's nothing to save. */
-function changedSteps(before: Site[], after: Site[]): Pick<Save, "undone" | "added"> | null {
+/** How the undo steps changed since the last save, or null if there's nothing to save. */
+function changedSteps(saved: History, latest: History): Pick<Save, "undone" | "added"> | null {
+  const before = saved.past;
+  const after = latest.past;
   const left = new Set(after);
   let undone = 0;
   while (undone < before.length && !left.has(before[before.length - 1 - undone])) undone++;
   const known = new Set(before);
   const added = after.filter((step) => !known.has(step));
-  return undone || added.length ? { undone, added } : null;
+
+  // The server drops the oldest steps only to make room. Any others that are gone, such as when an
+  // edit pushed one out and was then undone, take sending the whole list.
+  const result = [...before.slice(0, before.length - undone), ...added].slice(-MAX_UNDO);
+  if (result.length !== after.length) return { undone: before.length, added: after };
+  if (undone || added.length) return { undone, added };
+  // With the steps pushed out, undoing everything can still end on a different page.
+  return JSON.stringify(saved.site) === JSON.stringify(latest.site) ? null : { undone, added };
 }

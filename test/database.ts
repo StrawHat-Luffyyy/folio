@@ -10,18 +10,24 @@ import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 export default async function startDatabase() {
   const db = await PGlite.create();
   const server = new PGLiteSocketServer({ db, port: 0, maxConnections: 20 });
-  await server.start();
-  const url = `postgres://postgres:postgres@${server.getServerConn()}/postgres?sslmode=disable`;
-
-  await promisify(execFile)(
-    process.execPath,
-    ["node_modules/prisma/dist/prisma.js", "db", "migrate", "--db", url, "--no-advance-ref"],
-    { env: { ...process.env, DO_NOT_TRACK: "1" } },
-  );
-  process.env.DATABASE_URL = url;
-
-  return async () => {
+  const stop = async () => {
     await server.stop();
     await db.close();
   };
+
+  try {
+    await server.start();
+    const url = `postgres://postgres:postgres@${server.getServerConn()}/postgres?sslmode=disable`;
+    await promisify(execFile)(
+      process.execPath,
+      ["node_modules/prisma/dist/prisma.js", "db", "migrate", "--db", url, "--no-advance-ref"],
+      { env: { ...process.env, DO_NOT_TRACK: "1" } },
+    );
+    process.env.DATABASE_URL = url;
+  } catch (error) {
+    // What went wrong first is what helps, even if stopping fails too.
+    await stop().catch(() => {});
+    throw error;
+  }
+  return stop;
 }
