@@ -1,0 +1,290 @@
+import {
+  defaultTreeAdapter as tree,
+  html as spec,
+  parseFragment,
+  serialize,
+  type DefaultTreeAdapterTypes as Dom,
+} from "parse5";
+import { SiteError } from "./types";
+
+/*
+ * The filter every piece of section HTML goes through before it is saved.
+ * It keeps what is on the lists below and drops everything else. parse5 reads HTML
+ * by the same rules as browsers, so what is checked here is what a browser builds.
+ */
+
+const MAX_LENGTH = 100_000;
+const MAX_DEPTH = 40;
+const MAX_CLASS_LENGTH = 200;
+
+const TAGS = new Set(
+  (
+    "div section header footer main nav article aside hgroup address h1 h2 h3 h4 h5 h6 p " +
+    "span a strong b em i u s del ins small sub sup mark abbr cite q code kbd samp var time br wbr " +
+    "ul ol li dl dt dd blockquote pre hr figure figcaption img details summary " +
+    "table caption colgroup col thead tbody tfoot tr th td"
+  ).split(" "),
+);
+
+/** Removed together with what's inside. Any other unknown tag goes but keeps its text. */
+const DROPPED_WHOLE = new Set(
+  (
+    "script style template noscript iframe frame frameset noframes object embed applet param " +
+    "svg math title head meta link base textarea select option optgroup datalist input button " +
+    "audio video source track canvas map area xmp plaintext noembed portal dialog slot"
+  ).split(" "),
+);
+
+const ANY_TAG = ["class", "data-id", "hidden", "title", "lang", "dir", "role"];
+const BY_TAG: Record<string, string[]> = {
+  a: ["href"],
+  img: ["src", "alt", "width", "height", "loading"],
+  time: ["datetime"],
+  ol: ["start", "reversed"],
+  details: ["open"],
+  td: ["colspan", "rowspan"],
+  th: ["colspan", "rowspan", "scope"],
+  col: ["span"],
+  colgroup: ["span"],
+};
+
+/** CSS functions allowed in classes such as `w-[calc(100%-2rem)]`, and selectors in `[&:not(...)]:`. */
+const CSS_FUNCTIONS = new Set(
+  (
+    "calc min max clamp var minmax repeat fit-content --spacing --alpha " +
+    "rgb rgba hsl hsla hwb lab lch oklab oklch color color-mix light-dark " +
+    "linear-gradient radial-gradient conic-gradient " +
+    "repeating-linear-gradient repeating-radial-gradient repeating-conic-gradient " +
+    "translate translatex translatey translate3d rotate scale scalex scaley skew skewx skewy " +
+    "blur brightness contrast drop-shadow grayscale hue-rotate invert opacity saturate sepia " +
+    "cubic-bezier steps linear circle ellipse inset polygon " +
+    "not is where has nth-child nth-last-child nth-of-type nth-last-of-type"
+  ).split(" "),
+);
+
+const ELEMENT_ID = /^[a-z0-9]{4,16}$/;
+
+/** Images load only from us. Our Blob store joins here once uploads exist. */
+export function isOwnImage(src: string): boolean {
+  return /^\/samples\/[\w-]+\.(?:webp|png|jpe?g)$/.test(src);
+}
+
+/** The link as it may be saved, or null if it isn't one we allow. */
+export function safeLink(href: string): string | null {
+  const link = href.trim();
+  if (/^#[\w-]*$/.test(link)) return link;
+  // Browsers ignore tabs, newlines and case in a scheme. So does URL, which is why it decides.
+  const url = URL.parse(link);
+  return url && ["http:", "https:", "mailto:", "tel:"].includes(url.protocol) ? url.href : null;
+}
+
+/** Classes become CSS, so they could load images, break out of the style tag or cut it short. */
+export function isSafeClass(className: string): boolean {
+  if (className.length > MAX_CLASS_LENGTH || /[\\<;{}`]|\/\*/.test(className)) return false;
+  const open = className.indexOf("[");
+  if (open === -1) return true;
+
+  const value = className.slice(open + 1, className.lastIndexOf("]"));
+  if (value.includes("@") || !isBalanced(value)) return false;
+
+  const withoutOwnImages = value.replace(
+    /url\((['"]?)([^'"()]*)\1\)/g,
+    (whole, _quote, src) => (isOwnImage(src) ? "" : whole),
+  );
+  return [...withoutOwnImages.matchAll(/([\w-]*)\(/g)].every(([, name]) => {
+    // A minus sign can sit in front: `-(1rem+2px)` or `-var(--gap)`.
+    const fn = name.toLowerCase().replace(/^-(?!-)/, "");
+    return !fn || CSS_FUNCTIONS.has(fn);
+  });
+}
+
+/** An open quote or bracket would swallow the CSS that comes after it. */
+function isBalanced(value: string): boolean {
+  let depth = 0;
+  let quote = "";
+  for (const char of value) {
+    if (quote) {
+      if (char === quote) quote = "";
+    } else if (char === "'" || char === '"') quote = char;
+    else if (char === "(") depth++;
+    else if (char === ")" && --depth < 0) return false;
+  }
+  return depth === 0 && !quote;
+}
+
+type Options = {
+  /** Element ids already used elsewhere on the site. */
+  taken?: Iterable<string>;
+  /** The tag the HTML will sit in. Matters for pieces of lists and tables. */
+  parent?: string;
+};
+
+export type Cleaned = { html: string; removed: string[] };
+
+/** Cleans HTML and gives every element its own `data-id`. Ids that are free stay as they are. */
+export function cleanHtml(dirty: string, { taken = [], parent = "section" }: Options = {}): Cleaned {
+  if (typeof dirty !== "string") throw new SiteError("The HTML has to be text.");
+  if (dirty.length > MAX_LENGTH) {
+    throw new SiteError("This is too long for one section. Split it into smaller ones.");
+  }
+  const reserved = [...taken];
+  const removed = new Set<string>();
+  let html = dirty;
+
+  // Taking tags out can change how the rest is read, so repeat until nothing changes.
+  for (let pass = 0; pass < 6; pass++) {
+    const root = parse(html, parent);
+    cleanChildren(root, { used: new Set(reserved), removed }, 0);
+    const next = serialize(root);
+    if (next === html) return { html, removed: [...removed] };
+    html = next;
+  }
+  throw new SiteError("This HTML is too tangled to clean. Try a simpler version.");
+}
+
+type Pass = { used: Set<string>; removed: Set<string> };
+
+function cleanChildren(parent: Dom.ParentNode, pass: Pass, depth: number) {
+  const kept: Dom.ChildNode[] = [];
+
+  for (const node of parent.childNodes) {
+    if (tree.isTextNode(node)) {
+      kept.push(node);
+      continue;
+    }
+    if (!tree.isElementNode(node)) continue;
+
+    const tag = node.tagName;
+    const known = TAGS.has(tag) && node.namespaceURI === spec.NS.HTML;
+    if (!known) pass.removed.add(`<${short(tag)}>`);
+    if (node.namespaceURI !== spec.NS.HTML || DROPPED_WHOLE.has(tag)) continue;
+    if (depth >= MAX_DEPTH) {
+      pass.removed.add("elements nested too deeply");
+      continue;
+    }
+
+    if (known) {
+      cleanAttributes(node, pass);
+      if (tag === "img" && !tree.getAttrList(node).some(({ name }) => name === "src")) {
+        pass.removed.add("an image without an allowed address");
+        continue;
+      }
+    }
+    cleanChildren(node, pass, depth + 1);
+    if (known) kept.push(node);
+    else kept.push(...node.childNodes);
+  }
+
+  for (const node of kept) node.parentNode = parent;
+  parent.childNodes = kept;
+}
+
+function cleanAttributes(node: Dom.Element, { used, removed }: Pass) {
+  const tag = node.tagName;
+  const attrs: Dom.Element["attrs"] = [];
+  let id = "";
+
+  for (const { name, value } of node.attrs) {
+    if (!ANY_TAG.includes(name) && !BY_TAG[tag]?.includes(name) && !/^aria-[a-z]+$/.test(name)) {
+      removed.add(`${short(name)} on <${tag}>`);
+    } else if (name === "data-id") {
+      if (ELEMENT_ID.test(value) && !used.has(value)) id = value;
+    } else if (name === "href") {
+      const link = safeLink(value);
+      if (link === null) removed.add(`link to ${short(value)}`);
+      else attrs.push({ name, value: link });
+    } else if (name === "src") {
+      if (isOwnImage(value)) attrs.push({ name, value });
+      else removed.add(`image from ${short(value)}`);
+    } else if (name === "class") {
+      const classes = value.split(/\s+/).filter(Boolean);
+      const safe = classes.filter(isSafeClass);
+      for (const bad of classes) if (!safe.includes(bad)) removed.add(`class ${short(bad)}`);
+      if (safe.length) attrs.push({ name, value: safe.join(" ") });
+    } else {
+      attrs.push({ name, value });
+    }
+  }
+
+  while (!id || used.has(id)) id = newElementId();
+  used.add(id);
+  node.attrs = [{ name: "data-id", value: id }, ...attrs];
+}
+
+function newElementId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, (byte) => (byte % 36).toString(36)).join("");
+}
+
+const short = (text: string) => {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > 60 ? `${line.slice(0, 60)}…` : line;
+};
+
+/* Reading and changing HTML that is already clean. */
+
+function parse(html: string, parent = "section") {
+  return parseFragment(tree.createElement(parent as spec.TAG_NAMES, spec.NS.HTML, []), html, {});
+}
+
+function* elements(parent: Dom.ParentNode): Generator<Dom.Element> {
+  for (const node of parent.childNodes) {
+    if (!tree.isElementNode(node)) continue;
+    yield node;
+    yield* elements(node);
+  }
+}
+
+const attribute = (node: Dom.Element, name: string) =>
+  node.attrs.find((attr) => attr.name === name)?.value;
+
+export function elementIds(html: string): string[] {
+  return [...elements(parse(html))].flatMap((node) => attribute(node, "data-id") ?? []);
+}
+
+export function classNames(html: string): string[] {
+  return [...elements(parse(html))].flatMap(
+    (node) => attribute(node, "class")?.split(" ") ?? [],
+  );
+}
+
+/** Leaves out elements marked `hidden`, so a visitor can't find them in the page's source. */
+export function withoutHidden(html: string): string {
+  const root = parse(html);
+  for (const node of [...elements(root)]) {
+    if (attribute(node, "hidden") !== undefined) tree.detachNode(node);
+  }
+  return serialize(root);
+}
+
+/** Swaps one element for new HTML, which keeps the id. Null if the element isn't here. */
+export function replaceElement(
+  html: string,
+  id: string,
+  replacement: string,
+  takenElsewhere: string[],
+): Cleaned | null {
+  const root = parse(html);
+  const target = [...elements(root)].find((node) => attribute(node, "data-id") === id);
+  if (!target?.parentNode) return null;
+
+  const inside = new Set([...elements(target)].map((node) => attribute(node, "data-id")));
+  const taken = [...takenElsewhere, ...elementIds(html).filter((other) => !inside.has(other))];
+  const holder = target.parentNode;
+  const parent = tree.isElementNode(holder) ? holder.tagName : "section";
+
+  const cleaned = cleanHtml(replacement, { taken, parent });
+  const nodes = parse(cleaned.html, parent).childNodes.filter(
+    (node) => !tree.isTextNode(node) || node.value.trim(),
+  );
+  const [element] = nodes;
+  if (nodes.length !== 1 || !tree.isElementNode(element)) {
+    throw new SiteError("An element can only be replaced by exactly one element.");
+  }
+  for (const attr of element.attrs) if (attr.name === "data-id") attr.value = id;
+
+  tree.insertBefore(holder, element, target);
+  tree.detachNode(target);
+  const whole = cleanHtml(serialize(root), { taken: takenElsewhere });
+  return { html: whole.html, removed: [...new Set([...cleaned.removed, ...whole.removed])] };
+}

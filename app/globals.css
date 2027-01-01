@@ -7,6 +7,9 @@
 @source not "../guide";
 @source not "../*.md";
 
+/* Users' sites get their own CSS, and the tests there hold class names made to break ours. */
+@source not "../lib/site";
+
 /*
  * Folio's design tokens. Every page takes its colors, type and shape from here,
  * through classes such as bg-surface, text-soft and rounded-card.
