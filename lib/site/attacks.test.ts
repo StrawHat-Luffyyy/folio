@@ -121,6 +121,14 @@ const badClasses = [
   `before:content-['x]`,
   `w-[/*]`,
   `w-[expression(alert(1))]`,
+  `bg-(--x,url(//evil.test))`,
+  `bg-(image:--x,url(//evil.test))`,
+  `bg-(--x,image-set('//evil.test'_1x))`,
+  `bg-accent/(--x,url(//evil.test))`,
+  `[&>li]:bg-(--x,url(//evil.test))`,
+  `supports-(--x:url(//evil.test)):flex`,
+  `w-(--x,calc(1px)`,
+  `w-(--x]`,
 ];
 
 const quote = (text: string) => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
@@ -213,6 +221,8 @@ test("the class attacks are real: Tailwind would put them in the CSS", async () 
 
 test("refuses HTML that is huge, and survives HTML that is absurdly deep", () => {
   expect(() => cleanHtml("x".repeat(100_001))).toThrow(/too long/);
+  // Short enough as written, too long once every element has an id.
+  expect(() => cleanHtml("<b>x</b>".repeat(8_000))).toThrow(/too long/);
   expect(() => cleanHtml(42 as never)).toThrow(/has to be text/);
   const { html, removed } = cleanHtml("<div>".repeat(5_000) + "deep");
   expect(html.match(/<div/g)).toHaveLength(40);
@@ -263,6 +273,9 @@ describe("safe content stays", () => {
     "bg-[linear-gradient(to_right,var(--color-ink),transparent)]",
     "before:content-['→']",
     "[&>li]:mt-2",
+    "bg-(--color-accent)",
+    "[&>li]:w-(--spacing)",
+    "w-(--x,calc(100%-1rem))",
     "[&:nth-child(3)]:flex",
     "[&:not(:last-child)]:border-b",
   ])("class %s", (name) => expect(isSafeClass(name)).toBe(true));

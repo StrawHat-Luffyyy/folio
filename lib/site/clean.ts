@@ -81,35 +81,39 @@ export function safeLink(href: string): string | null {
 /** Classes become CSS, so they could load images, break out of the style tag or cut it short. */
 export function isSafeClass(className: string): boolean {
   if (className.length > MAX_CLASS_LENGTH || /[\\<;{}`]|\/\*/.test(className)) return false;
-  const open = className.indexOf("[");
+  // Free-form values sit in `w-[...]` or `w-(--name,...)`. Both can hold any CSS.
+  const open = className.search(/[[(]/);
   if (open === -1) return true;
 
-  const value = className.slice(open + 1, className.lastIndexOf("]"));
-  if (value.includes("@") || !isBalanced(value)) return false;
+  const value = className.slice(open);
+  if (!isClosed(value)) return false;
 
   const withoutOwnImages = value.replace(
     /url\((['"]?)([^'"()]*)\1\)/g,
     (whole, _quote, src) => (isOwnImage(src) ? "" : whole),
   );
   return [...withoutOwnImages.matchAll(/([\w-]*)\(/g)].every(([, name]) => {
-    // A minus sign can sit in front: `-(1rem+2px)` or `-var(--gap)`.
-    const fn = name.toLowerCase().replace(/^-(?!-)/, "");
-    return !fn || CSS_FUNCTIONS.has(fn);
+    // No CSS function ends in a dash: that's a second class value, as in `[&>li]:w-(--gap)`.
+    if (!name || name.endsWith("-")) return true;
+    // A minus sign can sit in front, as in `-var(--gap)`.
+    return CSS_FUNCTIONS.has(name.toLowerCase().replace(/^-(?!-)/, ""));
   });
 }
 
-/** An open quote or bracket would swallow the CSS that comes after it. */
-function isBalanced(value: string): boolean {
-  let depth = 0;
+/** An open quote or bracket would swallow the CSS that comes after it, and `@` starts a rule. */
+function isClosed(value: string): boolean {
+  const open: string[] = [];
   let quote = "";
   for (const char of value) {
+    if (char === "@" && open.length) return false;
     if (quote) {
       if (char === quote) quote = "";
     } else if (char === "'" || char === '"') quote = char;
-    else if (char === "(") depth++;
-    else if (char === ")" && --depth < 0) return false;
+    else if (char === "(") open.push(")");
+    else if (char === "[") open.push("]");
+    else if ((char === ")" || char === "]") && open.pop() !== char) return false;
   }
-  return depth === 0 && !quote;
+  return !open.length && !quote;
 }
 
 type Options = {
@@ -124,9 +128,7 @@ export type Cleaned = { html: string; removed: string[] };
 /** Cleans HTML and gives every element its own `data-id`. Ids that are free stay as they are. */
 export function cleanHtml(dirty: string, { taken = [], parent = "section" }: Options = {}): Cleaned {
   if (typeof dirty !== "string") throw new SiteError("The HTML has to be text.");
-  if (dirty.length > MAX_LENGTH) {
-    throw new SiteError("This is too long for one section. Split it into smaller ones.");
-  }
+  checkLength(dirty);
   const reserved = [...taken];
   const removed = new Set<string>();
   let html = dirty;
@@ -136,10 +138,18 @@ export function cleanHtml(dirty: string, { taken = [], parent = "section" }: Opt
     const root = parse(html, parent);
     cleanChildren(root, { used: new Set(reserved), removed }, 0);
     const next = serialize(root);
+    // Ids make it longer. What is saved has to fit too, or it could never be edited again.
+    checkLength(next);
     if (next === html) return { html, removed: [...removed] };
     html = next;
   }
   throw new SiteError("This HTML is too tangled to clean. Try a simpler version.");
+}
+
+function checkLength(html: string) {
+  if (html.length > MAX_LENGTH) {
+    throw new SiteError("This is too long for one section. Split it into smaller ones.");
+  }
 }
 
 type Pass = { used: Set<string>; removed: Set<string> };
