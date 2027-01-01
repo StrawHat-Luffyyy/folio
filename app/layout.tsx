@@ -1,4 +1,7 @@
+import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
+import { Identity } from "@/components/identity";
+import { clerkAppearance } from "@/lib/clerk-appearance";
 import { fontVariables } from "./fonts";
 import "./globals.css";
 
@@ -24,7 +27,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       data-scroll-behavior="smooth"
       className={`${fontVariables} antialiased`}
     >
-      <body>{children}</body>
+      <body>
+        <ClerkProvider
+          appearance={clerkAppearance}
+          signInFallbackRedirectUrl="/new"
+          signUpFallbackRedirectUrl="/new"
+        >
+          <Identity />
+          {children}
+        </ClerkProvider>
+      </body>
     </html>
   );
 }

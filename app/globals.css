@@ -1,3 +1,5 @@
+/* Puts Clerk's styles below our utility classes. */
+@layer theme, base, clerk, components, utilities;
 @import "tailwindcss";
 
 /* Docs mention class names that must not end up in the app's CSS. */

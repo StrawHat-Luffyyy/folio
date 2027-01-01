@@ -1,5 +1,6 @@
 "use client";
 
+import { useAuth } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type CSSProperties } from "react";
 import { Icon } from "@/components/icons";
@@ -49,6 +50,7 @@ export function PromptBox({
   onDescribe: (text: string) => void;
 }) {
   const router = useRouter();
+  const { isSignedIn } = useAuth();
   const [isLeaving, startLeaving] = useTransition();
   const [prompt, setPrompt] = useState("");
   const [usedChip, setUsedChip] = useState(false);
@@ -122,7 +124,7 @@ export function PromptBox({
       template: null,
       prompt_length: text.length,
     });
-    startLeaving(() => router.push("/sign-up"));
+    startLeaving(() => router.push(isSignedIn ? "/new" : "/sign-up"));
   }
 
   return (

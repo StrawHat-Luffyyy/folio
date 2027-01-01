@@ -18,3 +18,18 @@ export function reportError(error: unknown) {
 export function getVisitorId() {
   return posthog.get_distinct_id();
 }
+
+/** Clerk's user ids start with this. PostHog's own anonymous ids never do. */
+const userIdPrefix = "user_";
+
+/** Joins this visitor's anonymous events to their account. Safe to repeat. */
+export function identifyVisitor(userId: string) {
+  // PostHog can't go from one account straight to another.
+  if (getVisitorId() !== userId) forgetVisitor();
+  posthog.identify(userId);
+}
+
+/** After signing out, later events belong to a new anonymous visitor. */
+export function forgetVisitor() {
+  if (getVisitorId()?.startsWith(userIdPrefix)) posthog.reset();
+}

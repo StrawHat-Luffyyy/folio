@@ -1,5 +1,7 @@
+import { Show } from "@clerk/nextjs";
 import Link from "next/link";
-import type { CSSProperties } from "react";
+import { Suspense, type CSSProperties } from "react";
+import { AccountButton } from "@/components/account-button";
 import { ButtonLink } from "@/components/button";
 import { Logo } from "@/components/logo";
 import { HeroStudio } from "./hero-studio";
@@ -26,14 +28,32 @@ export function SiteHeader() {
         ))}
       </nav>
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
-        <Link href="/sign-in" className={`${quietLink} whitespace-nowrap`}>
-          Log in
-        </Link>
-        <ButtonLink href="/sign-up" variant="secondary">
-          Create your site
-        </ButtonLink>
+        <Suspense fallback={<SignedOutLinks />}>
+          <Show when="signed-out">
+            <SignedOutLinks />
+          </Show>
+          <Show when="signed-in">
+            <ButtonLink href="/new" variant="secondary">
+              Your new site
+            </ButtonLink>
+            <AccountButton />
+          </Show>
+        </Suspense>
       </div>
     </header>
+  );
+}
+
+function SignedOutLinks() {
+  return (
+    <>
+      <Link href="/sign-in" className={`${quietLink} whitespace-nowrap`}>
+        Log in
+      </Link>
+      <ButtonLink href="/sign-up" variant="secondary">
+        Create your site
+      </ButtonLink>
+    </>
   );
 }
 
