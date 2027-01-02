@@ -87,8 +87,8 @@ test("waits as long as the provider asks", async () => {
   await answer;
 });
 
-test("with one model, gives up after three more tries", async () => {
-  ai.answer(refusal(503), refusal(503), refusal(503), refusal(503), "too late");
+test("with one model, gives up after five more tries", async () => {
+  ai.answer(...Array.from({ length: 6 }, () => refusal(503)), "too late");
   expect(await outcome(ask())).toBe("busy");
   expect(ai.left).toBe(1);
 });
@@ -199,6 +199,18 @@ describe("with more models", () => {
     ai.answer(refusal(503), refusal(429, day), refusal(429, day), "Hello");
     expect(await outcome(ask())).toBe("Hello");
     expect(models()).toEqual(["test-strong", "second", "third", "test-strong"]);
+  });
+
+  test("waits for one at a short limit when the others are overloaded", async () => {
+    ai.answer(refusal(503), refusal(429, minute), refusal(503), refusal(429, minute), "Hello");
+    expect(await outcome(ask())).toBe("Hello");
+    expect(models()).toEqual(["test-strong", "second", "third", "second", "second"]);
+  });
+
+  test("gives up after five more tries when all of them had their turn", async () => {
+    ai.answer(...Array.from({ length: 8 }, () => refusal(503)), "too late");
+    expect(await outcome(ask())).toBe("busy");
+    expect(ai.left).toBe(1);
   });
 
   test("the limit is only reached for today when it is for all of them, and then none is asked", async () => {

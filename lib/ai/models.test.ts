@@ -1,5 +1,6 @@
-import { generateText } from "ai";
+import { generateText, Output } from "ai";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { z } from "zod";
 import { briefAnswer } from "@/lib/site/build";
 import { samplePortfolio } from "@/lib/site/sample";
 import { modelsFor } from "./models";
@@ -35,6 +36,27 @@ test("never uses a paid model from OpenRouter, or a provider it doesn't know", (
   vi.stubEnv("OPENROUTER_API_KEY", "router-key");
   vi.stubEnv("AI_MODEL_STRONG", "openrouter/z-ai/glm-5.3, toString/x, acme/model:free, gemini-helium");
   expect(names()).toEqual(["google/gemini-helium"]);
+});
+
+test("tells OpenRouter's models to think little, and what belongs in each field", async () => {
+  vi.stubEnv("OPENROUTER_API_KEY", "router-key");
+  vi.stubEnv("AI_MODEL_FAST", "openrouter/acme/model:free");
+  const choice = { index: 0, message: { role: "assistant", content: '{"title":"Hi"}' }, finish_reason: "stop" };
+  const fetched = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ choices: [choice] }));
+  const [{ model }] = modelsFor("fast");
+  await generateText({ model, prompt: "Hi" });
+  const output = Output.object({ schema: z.object({ title: z.string().describe("The page title") }) });
+  await generateText({ model, instructions: "Be brief.", prompt: "Hi", reasoning: "high", output });
+  const sent = fetched.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+  expect(sent).toMatchObject([
+    { model: "acme/model:free", reasoning_effort: "low" },
+    {
+      model: "acme/model:free",
+      reasoning_effort: "high",
+      messages: [{ role: "system", content: expect.stringMatching(/^Be brief\.[^]+The page title/) }, { role: "user" }],
+    },
+  ]);
+  fetched.mockRestore();
 });
 
 test("the sample never stands in for a model in production", () => {

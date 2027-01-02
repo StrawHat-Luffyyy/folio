@@ -76,8 +76,8 @@ type Call<T> = {
   timeoutMs?: number;
 };
 
-/** For one call, unless there are more models than that. Each gets its turn. */
-const MAX_ATTEMPTS = 4;
+/** For one call, after each model had its turn. Busy spells of OpenRouter's free models last up to half a minute. */
+const MORE_TRIES = 5;
 /** How long to wait for an answer while there is another model to ask. Good ones took up to 30 and 7 seconds. */
 const PATIENCE: Record<Tier, number> = { strong: 40_000, fast: 15_000 };
 /** How long to leave a model alone after it failed. An overloaded one gets twice as long each time in a row. */
@@ -93,15 +93,14 @@ export async function generate<T>(call: Call<T> & { schema: z.ZodType<T> }): Pro
 export async function generate<T>(call: Call<T>): Promise<Answer<T | string>> {
   const models = modelsFor(call.tier);
   if (models.length === 0) throw new AiError("not-set-up");
-  /** What went wrong in this call, and from when each model may be asked again. */
-  const failed = new Map<ChosenModel, { reason: AiFailure; again: number }>();
+  const failed: Failures = new Map();
 
   for (let number = 1; ; number++) {
-    const next = number <= Math.max(MAX_ATTEMPTS, models.length) ? pick(models, failed) : null;
+    const next = number <= models.length + MORE_TRIES ? pick(models, failed) : null;
     if (!next) throw new AiError(overall(models, failed));
     await wait(next.at - Date.now(), call.job.signal);
     const { chosen, hasOther } = next;
-    const isTwice = failed.has(chosen);
+    const tries = (failed.get(chosen)?.tries ?? 0) + 1;
     try {
       const answer = await attempt(call, chosen, { number, hasOther });
       // A limit that another call ran into meanwhile still stands.
@@ -125,9 +124,9 @@ export async function generate<T>(call: Call<T>): Promise<Answer<T | string>> {
           rests.set(key, { until, isFirm: rest.isFirm, reason: reason.reason, inARow });
         }
       }
-      // A second timeout has taken enough of everyone's time.
-      const isOver = retryIn === null || (isTwice && reason.reason === "timeout");
-      failed.set(chosen, { reason: reason.reason, again: isOver ? Infinity : now + retryIn * 2 ** (number - 1) });
+      // A second timeout has taken enough of everyone's time, and after three useless answers a fourth won't help.
+      const isOver = retryIn === null || tries >= (reason.reason === "timeout" ? 2 : reason.reason === "unusable" ? 3 : Infinity);
+      failed.set(chosen, { reason: reason.reason, again: isOver ? Infinity : now + retryIn * 2 ** (tries - 1), tries });
     }
   }
 }
@@ -154,20 +153,25 @@ function restOf(chosen: ChosenModel) {
   return current.find((rest) => rest?.isFirm) ?? current[0];
 }
 
-type Failures = Map<ChosenModel, { reason: AiFailure; again: number }>;
+/** What went wrong in one call, and from when each model may be asked again. */
+type Failures = Map<ChosenModel, { reason: AiFailure; again: number; tries: number }>;
 
 /** The model to ask next and when, or null if none could answer soon. */
 function pick(models: ChosenModel[], failed: Failures): { chosen: ChosenModel; at: number; hasOther: boolean } | null {
   const fresh = models.filter((model) => !failed.has(model) && !restOf(model));
   if (fresh.length > 0) return { chosen: fresh[0], at: 0, hasOther: fresh.length > 1 };
-  // All of them failed lately. Ask the one that can be asked first.
+  // All of them failed lately. Ask the one that can be asked first, and an overloaded one only if it's
+  // all there is: another's limit for this minute is over sooner.
+  const now = Date.now();
   const [soonest] = models
     .map((chosen) => {
       const rest = restOf(chosen);
-      return { chosen, at: Math.max(failed.get(chosen)?.again ?? 0, rest?.isFirm ? rest.until : 0), hasOther: false };
+      const at = Math.max(failed.get(chosen)?.again ?? 0, rest?.isFirm ? rest.until : 0);
+      return { chosen, at, hasOther: false, isOverloaded: !!rest && rest.until - now > REST.minuteLimit };
     })
-    .toSorted((a, b) => a.at - b.at);
-  return soonest.at - Date.now() <= LONGEST_WAIT ? soonest : null;
+    .filter(({ at }) => at - now <= LONGEST_WAIT)
+    .toSorted((a, b) => Number(a.isOverloaded) - Number(b.isOverloaded) || a.at - b.at);
+  return soonest ?? null;
 }
 
 /** What to say when no model could answer. */
@@ -291,7 +295,7 @@ function explain(error: unknown, { signal, isLate }: { signal?: AbortSignal; isL
     }
     const seconds = responseBody.match(/"retryDelay":\s*"([\d.]+)s"/)?.[1] ?? error.responseHeaders?.["retry-after"];
     const hint = seconds ? Number(seconds) * 1000 : NaN;
-    if (Number.isFinite(hint)) return new Failed(new AiError("busy", status), 0, { ms: hint, isFirm: true, forAll });
+    if (Number.isFinite(hint)) return new Failed(new AiError("busy", status), hint, { ms: hint, isFirm: true, forAll });
     return new Failed(new AiError("busy", status), 5000, { ms: REST.minuteLimit, isFirm: false, forAll });
   }
   if (status === undefined || status >= 500) {

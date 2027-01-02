@@ -27,7 +27,7 @@ const providers: Record<string, Provider> = {
     keyName: "GEMINI_API_KEY",
     model: (id, apiKey) => createGoogle({ apiKey })(id),
   },
-  // One daily limit for all its free models together.
+  // One daily limit of 50 requests for all its free models together.
   openrouter: {
     keyName: "OPENROUTER_API_KEY",
     model: (id, apiKey) =>
@@ -36,21 +36,45 @@ const providers: Record<string, Provider> = {
         baseURL: "https://openrouter.ai/api/v1",
         apiKey,
         supportsStructuredOutputs: true,
+        transformRequestBody: forOpenRouter,
       })(id),
     allows: (id) => id.endsWith(":free"),
   },
 };
 
 /**
+ * OpenRouter's models think for long unless they are told not to. And they are held to a schema without
+ * seeing it, so what its descriptions ask for has to be in the instructions too.
+ */
+function forOpenRouter(body: Record<string, unknown>) {
+  const { messages, response_format: format } = body as {
+    messages: { role: string; content: unknown }[];
+    response_format?: { json_schema?: { schema: unknown } };
+  };
+  const schema = format?.json_schema?.schema;
+  const about = `Answer in JSON that fits this schema. The descriptions say what belongs in each field.\n${JSON.stringify(schema)}`;
+  return {
+    reasoning_effort: "low",
+    ...body,
+    messages: schema
+      ? messages.map((message) =>
+          message.role === "system" ? { ...message, content: `${message.content}\n\n${about}` } : message,
+        )
+      : messages,
+  };
+}
+
+/**
  * Best first. When one can't answer, the next one is asked. Measured on the free tier on 2 January 2027:
- * Helium's briefs make better pages, but it allows 20 requests a day. Flash-Lite writes a section from
- * them in 1 to 5 seconds. Left out: Gemini 4 Hydrogen (34 to 90 seconds for one answer) and 3.8 Flash
- * (overloaded every time).
+ * Helium's briefs make the best pages, but it allows 20 requests a day. Intellect 4's come close, in 7 to
+ * 10 seconds. Flash-Lite writes a section from either in 1 to 5 seconds, and has the most requests a day.
+ * GLM 5.3 takes 12 to 29 seconds, so it's last. Left out for being slower still: Gemini 4 Hydrogen, Particle 1
+ * and Nemotron 3.5. Gemini 3.8 Flash was overloaded every time, and the free Gemma 4 can't follow a schema.
  */
 const defaults: Record<Tier, string> = {
   strong:
-    "google/gemini-helium, google/gemini-3.5-flash-lite, google/gemini-3.1-flash-lite, openrouter/z-ai/glm-5.3:free",
-  fast: "google/gemini-3.5-flash-lite, google/gemini-3.1-flash-lite, openrouter/z-ai/glm-5.3:free",
+    "google/gemini-helium, openrouter/prime-intellect/intellect-4:free, google/gemini-3.5-flash-lite, google/gemini-3.1-flash-lite, openrouter/z-ai/glm-5.3:free",
+  fast: "google/gemini-3.5-flash-lite, google/gemini-3.1-flash-lite, openrouter/prime-intellect/intellect-4:free, openrouter/z-ai/glm-5.3:free",
 };
 
 /** US dollars for one token. */
