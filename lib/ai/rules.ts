@@ -22,7 +22,7 @@ export function htmlRules(theme: Theme): string {
   const { heading, body } = pairOf(theme);
   return `HTML:
 - Plain semantic HTML with Tailwind CSS v4 classes. No scripts, style tags or style attributes, event handlers, forms, inputs, buttons, iframes, SVG or icon fonts. They are removed.
-- No images and no image placeholders. Build interest from type, space, lines, color and layout.
+- Never add images or image placeholders. Build interest from type, space, lines, color and layout.
 - Allowed: div header footer main nav article aside h1-h6 p span a strong em ul ol li dl dt dd blockquote figure figcaption details summary table and its parts, time, hr, br.
 - Actions are links (<a href>). Links may be https, http, mailto, tel, or #id of a section on this page. Only link to addresses that were given.
 

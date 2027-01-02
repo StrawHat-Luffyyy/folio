@@ -6,6 +6,7 @@ import {
   serializeOuter,
   type DefaultTreeAdapterTypes as Dom,
 } from "parse5";
+import { isUpload } from "./image";
 import { SiteError } from "./types";
 
 /*
@@ -66,9 +67,9 @@ const CSS_FUNCTIONS = new Set(
 
 const ELEMENT_ID = /^[a-z0-9]{4,16}$/;
 
-/** Images load only from us. Our Blob store joins here once uploads exist. */
+/** Images load only from us: the samples in the app and what people uploaded to our Blob store. */
 export function isOwnImage(src: string): boolean {
-  return /^\/samples\/[\w-]+\.(?:webp|png|jpe?g)$/.test(src);
+  return /^\/samples\/[\w-]+\.(?:webp|png|jpe?g)$/.test(src) || isUpload(src);
 }
 
 /** The link as it may be saved, or null if it isn't one we allow. */

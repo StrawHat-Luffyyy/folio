@@ -55,3 +55,18 @@ model AiUsage {
 
   @@index([userId, month])
 }
+
+/// One uploaded image. The file is in Vercel Blob, at the address `imageSrc` in lib/site/image.ts makes
+/// from these ids. Kept after its site is deleted, so that the file can still be found and deleted.
+model Image {
+  id        String   @id
+  siteId    String
+  /// The Clerk user who uploaded it.
+  userId    String
+  /// The size of the stored file.
+  bytes     Int
+  createdAt DateTime @default(now())
+
+  @@index([siteId])
+  @@index([userId, createdAt])
+}

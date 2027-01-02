@@ -64,6 +64,13 @@ const outlined = {
       <path d="M11 18h2" />
     </>
   ),
+  image: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
+      <circle cx="9" cy="10" r="1.75" />
+      <path d="M21 15.5L16.5 11 7 20" />
+    </>
+  ),
   panel: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2.5" />

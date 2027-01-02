@@ -1,11 +1,23 @@
 import {
   insertSection,
   moveSection,
+  replaceSection,
   setSectionHidden,
   updateElement,
   type Change,
 } from "./change";
-import { changedElement, foldNames, renameFolds, safeLink, type ElementChange } from "./clean";
+import {
+  attribute,
+  changedElement,
+  elementIds,
+  elements,
+  foldNames,
+  parse,
+  renameFolds,
+  safeLink,
+  type ElementChange,
+} from "./clean";
+import type { UploadedImage } from "./image";
 import { SiteError, type Site } from "./types";
 
 /* What the toolbar's buttons mean, in terms of the functions in change.ts. */
@@ -70,6 +82,68 @@ export function setLink(site: Site, id: string, link: string): Change {
 
 export function setContent(site: Site, id: string, html: string): Change {
   return changeElement(site, id, { content: html });
+}
+
+/** What an image shows, for people who can't see it. Empty for one that only decorates. */
+export function setImageText(site: Site, id: string, text: string): Change {
+  return changeElement(site, id, { attributes: { alt: () => text.replace(/\s+/g, " ").trim().slice(0, 300) } });
+}
+
+/**
+ * Puts another photo in an image's place, in the same frame. The same photo elsewhere in the section
+ * changes too, because a large one and its thumbnail belong together.
+ */
+export function replaceImage(site: Site, id: string, { src }: UploadedImage): Change {
+  const section = site.sections.find(({ html }) => elementIds(html).includes(id));
+  const images = section ? [...elements(parse(section.html))].filter(({ tagName }) => tagName === "img") : [];
+  const target = images.find((image) => attribute(image, "data-id") === id);
+  if (!target) throw new SiteError("That image is no longer on the page.");
+
+  const old = attribute(target, "src");
+  let next = site;
+  for (const image of images.filter((image) => attribute(image, "src") === old)) {
+    next = changeElement(next, attribute(image, "data-id")!, {
+      attributes: {
+        src: () => src,
+        // These were about the old photo.
+        alt: () => "",
+        width: () => null,
+        height: () => null,
+      },
+    }).site;
+  }
+  return { site: next, removed: [] };
+}
+
+/** How a new image looks. A chat edit can take it from there. */
+const addedImages = {
+  photo: {
+    around: "mx-auto max-w-6xl px-5 py-10 md:px-10",
+    image: "aspect-square w-40 rounded-full object-cover md:w-52",
+  },
+  wide: { around: "mx-auto max-w-6xl px-5 py-10 md:px-10", image: "h-auto w-full rounded-theme" },
+} as const;
+export type ImageShape = keyof typeof addedImages;
+/** So that the canvas can have their CSS before anyone needs it. */
+export const addedImageClasses: readonly string[] = Object.values(addedImages).flatMap(({ around, image }) =>
+  `${around} ${image}`.split(" "),
+);
+
+/** Adds an image at the end of a section. */
+export function addImage(site: Site, sectionId: string, { src, width, height }: UploadedImage, shape: ImageShape): Change {
+  const section = site.sections.find(({ id }) => id === sectionId);
+  if (!section) throw new SiteError("That section is no longer on the page.");
+  const { around, image } = addedImages[shape];
+  // With its size the browser keeps the space free, so the page doesn't jump when it loads.
+  const html = `<figure class="${around}"><img src="${src}" alt="" width="${width}" height="${height}" loading="lazy" class="${image}"></figure>`;
+  return replaceSection(site, sectionId, { html: section.html + html });
+}
+
+/** The image in a section that shows this file, the last one if there are more. */
+export function findImage(site: Site, sectionId: string, src: string): string | null {
+  const section = site.sections.find(({ id }) => id === sectionId);
+  const image = section && [...elements(parse(section.html))].findLast((node) => attribute(node, "src") === src);
+  return (image && attribute(image, "data-id")) ?? null;
 }
 
 /** Puts a copy right after the section. */

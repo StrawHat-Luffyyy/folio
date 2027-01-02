@@ -9,6 +9,7 @@ import {
 import type { Site } from "@/lib/site/types";
 import { PageView, type Details, type Selected, type TextResult } from "./canvas-dom";
 import { beforeLeaving } from "./open-sites";
+import type { ImagePlace } from "./use-image-upload";
 
 export type Device = "desktop" | "phone";
 
@@ -30,6 +31,7 @@ export function Canvas({
   selected,
   onSelect,
   onText,
+  onFiles,
   onKey,
   toolbar,
   children,
@@ -48,6 +50,8 @@ export function Canvas({
   selected: Selected | null;
   onSelect: (selected: Selected | null) => void;
   onText: (id: string, result: TextResult) => boolean;
+  /** Files dropped on an image, or anywhere else in a section. */
+  onFiles: (place: ImagePlace, files: File[]) => void;
   /** Keys pressed while the page has focus. */
   onKey: (event: KeyboardEvent) => void;
   toolbar: (details: Details, editText: () => void) => ReactNode;
@@ -183,6 +187,38 @@ export function Canvas({
     setHover(node ? boxOf(node) : null);
   });
 
+  /** What a file would land on. Only images can be replaced, so a text stands for its section. */
+  function placeUnder(event: DragEvent): Selected | null {
+    const target = event.target as Node | null;
+    const element = target?.nodeType === 3 ? target.parentElement : elementOf(event);
+    const over = !preview && element && page?.pick(element);
+    const details = over && page?.inspect(over);
+    if (!details) return null;
+    return details.kind === "image" ? over : { kind: "section", id: details.sectionId };
+  }
+
+  const handleDrag = useEffectEvent((event: DragEvent) => {
+    if (!event.dataTransfer?.types.includes("Files")) return;
+    // Otherwise the browser would open the file in the page's place.
+    event.preventDefault();
+    const place = placeUnder(event);
+    const node = place && page?.find(place);
+    event.dataTransfer.dropEffect = place ? "copy" : "none";
+    setHover(node ? boxOf(node) : null);
+  });
+
+  const handleDrop = useEffectEvent((event: DragEvent) => {
+    if (!event.dataTransfer?.types.includes("Files")) return;
+    event.preventDefault();
+    setHover(null);
+    const place = placeUnder(event);
+    const files = [...event.dataTransfer.files];
+    if (!place || files.length === 0) return;
+    page?.endText();
+    onSelect(place);
+    onFiles(place.kind === "element" ? { replace: place.id } : { section: place.id, shape: "wide" }, files);
+  });
+
   useEffect(() => {
     if (!page) return;
     const { doc } = page;
@@ -192,6 +228,9 @@ export function Canvas({
     // The middle mouse button opens links too.
     doc.addEventListener("auxclick", (event) => event.preventDefault(), { signal });
     doc.addEventListener("dragstart", (event) => event.preventDefault(), { signal });
+    doc.addEventListener("dragover", (event) => handleDrag(event), { signal });
+    doc.addEventListener("drop", (event) => handleDrop(event), { signal });
+    doc.addEventListener("dragleave", (event) => !event.relatedTarget && setHover(null), { signal });
     doc.addEventListener("keydown", (event) => handleKey(event), { signal });
     doc.addEventListener("pointermove", (event) => handleHover(event), { signal });
     doc.documentElement.addEventListener("pointerleave", () => setHover(null), { signal });
