@@ -333,15 +333,18 @@ describe("when something goes wrong", () => {
   });
 
   test("never writes over a page saved from somewhere else", async () => {
-    ai.answer(brief(), ...sections);
+    let write: (answer: string) => void = () => {};
+    ai.answer(brief(), new Promise<string>((resolve) => (write = resolve)), ...sections.slice(1));
     const reader = (await post()).body!.getReader();
     await reader.read();
     const { revision } = await load();
-    await saveSite(maya, { siteId, saveId: randomUUID(), revision, draft: samplePortfolio, undone: 0, added: [] });
-    const rest: string[] = [];
-    for (let part = await reader.read(); !part.done; part = await reader.read()) rest.push(new TextDecoder().decode(part.value));
-    // The first section may have been saved just before. Nothing after that may be.
-    if (rest.join("").includes("changed somewhere else")) expect((await load()).site).toEqual(samplePortfolio);
+    const other = { siteId, saveId: randomUUID(), revision, draft: samplePortfolio, undone: 0, added: [] };
+    expect(await saveSite(maya, other)).toMatchObject({ status: "saved" });
+    write(sections[0]);
+    let rest = "";
+    for (let part = await reader.read(); !part.done; part = await reader.read()) rest += new TextDecoder().decode(part.value);
+    expect(rest).toContain("changed somewhere else");
+    expect((await load()).site).toEqual(samplePortfolio);
   });
 });
 
