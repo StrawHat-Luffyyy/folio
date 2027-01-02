@@ -11,7 +11,8 @@ import { SiteError, type PageInfo, type Section, type Site, type Theme } from ".
 /** `removed` lists what the filter took out, in words. */
 export type Change = { site: Site; removed: string[] };
 
-export type NewSection = { name: string; html: string };
+/** `id` is one it was promised, such as in a menu. It gets another if that is taken. */
+export type NewSection = { name: string; html: string; id?: string };
 export type ThemeChange = Partial<Omit<Theme, "colors">> & { colors?: Partial<Theme["colors"]> };
 
 const MAX_SECTIONS = 40;
@@ -72,7 +73,7 @@ export function setPageInfo(site: Site, change: Partial<PageInfo>): Change {
 /** Adds a section at a position, or at the end. Duplicating is inserting a copy. */
 export function insertSection(
   site: Site,
-  { name, html }: NewSection,
+  { name, html, id }: NewSection,
   position = site.sections.length,
 ): Change {
   if (site.sections.length >= MAX_SECTIONS) {
@@ -80,7 +81,7 @@ export function insertSection(
   }
   const label = text(name, "section name", 60);
   const cleaned = cleanHtml(html, { taken: site.sections.flatMap((s) => elementIds(s.html)) });
-  const section = { id: freeId(site, label), name: label, hidden: false, html: cleaned.html };
+  const section = { id: isFree(site, id) ? id : freeId(site, label), name: label, hidden: false, html: cleaned.html };
   const sections = site.sections.toSpliced(place(position), 0, section);
   return { site: { ...site, sections }, removed: cleaned.removed };
 }
@@ -186,6 +187,9 @@ function find(site: Site, id: string): Section {
 }
 
 /** `Selected work` becomes `selected-work`, or `selected-work-2` if that's taken. */
+const isFree = (site: Site, id?: string): id is string =>
+  id !== undefined && SECTION_ID.test(id) && !site.sections.some((section) => section.id === id);
+
 function freeId(site: Site, name: string): string {
   const slug =
     name

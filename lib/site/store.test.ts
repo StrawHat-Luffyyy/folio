@@ -4,7 +4,7 @@ import { database } from "@/lib/db";
 import { createAutosave, type History, type Save } from "./autosave";
 import { createSite as newSite, restoreSite, setPageInfo, setTheme } from "./change";
 import { samplePortfolio } from "./sample";
-import { createSite, getDraft, getSite, listSites, saveSite } from "./store";
+import { createBuild, createSite, getDraft, getSite, listSites, saveSite } from "./store";
 import type { Site } from "./types";
 
 /* These run against a real Postgres, made by test/database.ts with the real migrations. */
@@ -218,6 +218,16 @@ describe("what comes from a browser", () => {
     expect(await getSite(maya, "sample")).toBeNull();
     expect(await getDraft(maya, "\0")).toBeNull();
   });
+});
+
+test("starting the same build again gives the same site, and never someone else's", async () => {
+  const id = crypto.randomUUID();
+  const both = await Promise.all([createBuild(maya, "A prompt", id), createBuild(maya, "A prompt", id)]);
+  expect([...both, await createBuild(maya, "A prompt", id)]).toEqual([id, id, id]);
+  expect(await createBuild(maya, "A prompt")).not.toBe(id);
+  await expect(createBuild("user_sam", "Mine", id)).rejects.toThrow();
+  await expect(createBuild(maya, "A prompt", "sample")).rejects.toThrow();
+  expect((await getSite(maya, id))?.build?.prompt).toBe("A prompt");
 });
 
 /** Three sections with this much text each. */

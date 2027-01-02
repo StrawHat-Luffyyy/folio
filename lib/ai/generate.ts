@@ -42,6 +42,27 @@ export type Job = {
   signal?: AbortSignal;
 };
 
+/**
+ * A signal that stops a request's AI work when nobody wants it any more, or after this long. Then
+ * there is still time to save and to say so before the host ends the request. Call `clear` at the end.
+ */
+export function timeLimit(signal: AbortSignal | undefined, ms: number): { signal: AbortSignal; clear: () => void } {
+  const stop = new AbortController();
+  const leave = () => stop.abort(new AiError("stopped"));
+  const timer = setTimeout(() => stop.abort(new AiError("timeout")), ms);
+  if (signal?.aborted) leave();
+  else signal?.addEventListener("abort", leave, { once: true });
+  return {
+    signal: stop.signal,
+    clear() {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", leave);
+    },
+  };
+}
+
+const whyStopped = (signal: AbortSignal) => (signal.reason instanceof AiError ? signal.reason : new AiError("stopped"));
+
 type Call<T> = {
   job: Job;
   /** What this call does, such as `build_section`. Never anything a user wrote. */
@@ -94,7 +115,7 @@ class Failed extends Error {
 
 async function attempt<T>(call: Call<T>): Promise<Answer<T | string>> {
   const { job, name, tier, instructions, prompt, schema, timeoutMs = 90_000 } = call;
-  if (job.signal?.aborted) throw new AiError("stopped");
+  if (job.signal?.aborted) throw whyStopped(job.signal);
   const chosen = chooseModel(tier);
   if (!chosen) throw new AiError("not-set-up");
 
@@ -135,7 +156,7 @@ async function attempt<T>(call: Call<T>): Promise<Answer<T | string>> {
       usage = error.usage;
       console.error(`The AI's answer for ${name} didn't fit: ${misfits(error.cause)}`);
     }
-    failure = explain(error, { isStopped: job.signal?.aborted, isLate });
+    failure = explain(error, { signal: job.signal, isLate });
     throw failure;
   } finally {
     clearTimeout(timer);
@@ -165,8 +186,8 @@ function misfits(cause: unknown): string {
   return issues.map(({ path, code }) => `${path.join(".")} ${code}`).join(", ") || "it wasn't readable JSON";
 }
 
-function explain(error: unknown, { isStopped, isLate }: { isStopped?: boolean; isLate: boolean }): Failed {
-  if (isStopped) return new Failed(new AiError("stopped"), null);
+function explain(error: unknown, { signal, isLate }: { signal?: AbortSignal; isLate: boolean }): Failed {
+  if (signal?.aborted) return new Failed(whyStopped(signal), null);
   if (isLate) return new Failed(new AiError("timeout"), 0);
   if (error instanceof AiError) return new Failed(error, null);
   if (NoObjectGeneratedError.isInstance(error)) return new Failed(new AiError("unusable"), 0);
@@ -193,7 +214,7 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const stop = () => {
       clearTimeout(timer);
-      reject(new AiError("stopped"));
+      reject(signal ? whyStopped(signal) : new AiError("stopped"));
     };
     const timer = setTimeout(() => {
       signal?.removeEventListener("abort", stop);

@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { PostHog } from "posthog-node";
 import { missingConfigMessage, posthogHost, posthogToken } from "./config";
 import {
+  AI_GENERATION,
   type AnalyticsEvents,
   type AppEvent,
   withBaseProperties,
@@ -90,7 +91,7 @@ export async function traceGeneration(call: Generation) {
   try {
     await getPostHogServer()?.captureAiImmediate({
       distinctId: call.userId,
-      event: "$ai_generation",
+      event: AI_GENERATION,
       properties: {
         site_id: call.siteId,
         $ai_trace_id: call.traceId,

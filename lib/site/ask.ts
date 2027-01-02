@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { replaceSection, updateElement, type Change } from "./change";
 import { changedElement, labelOf } from "./clean";
 import type { Site } from "./types";
@@ -7,16 +8,29 @@ import type { Site } from "./types";
  * one target, and both put new HTML there with the same functions as any other change.
  */
 
-export type Target = { kind: "section" | "element"; id: string };
+export const targetShape = z.object({ kind: z.enum(["section", "element"]), id: z.string().min(1).max(100) });
+export type Target = z.infer<typeof targetShape>;
 
 /** In characters. Enough for a new bio to paste in. */
 export const MAX_REQUEST = 2000;
 
-/** What the server answers. `note` is why the AI changed nothing, `problem` what went wrong. */
-export type EditAnswer =
-  | { status: "changed"; html: string; changes: string[]; model: string; css: string }
-  | { status: "note"; note: string }
-  | { status: "problem"; problem: string };
+/**
+ * What the server answers. `before` is the target the AI worked on, `note` why it changed nothing and
+ * `problem` what went wrong.
+ */
+export const editAnswer = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("changed"),
+    before: z.string(),
+    html: z.string(),
+    changes: z.array(z.string()),
+    model: z.string(),
+    css: z.string(),
+  }),
+  z.object({ status: z.literal("note"), note: z.string() }),
+  z.object({ status: z.literal("problem"), problem: z.string() }),
+]);
+export type EditAnswer = z.infer<typeof editAnswer>;
 
 /** The target's HTML, or null if it's no longer on the page. */
 export function targetHtml(site: Site, { kind, id }: Target): string | null {

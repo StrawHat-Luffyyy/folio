@@ -66,9 +66,26 @@ export const readBuild = (stored: unknown): Build | null => build.safeParse(stor
 
 export const isFinished = ({ brief, done }: Build) => brief !== null && done >= brief.sections.length;
 
+const site: z.ZodType<Site> = z.object({
+  theme: z.object({
+    colors: z.object({ paper: z.string(), ink: z.string(), accent: z.string() }),
+    fonts: briefAnswer.shape.theme.shape.fonts,
+    corners: briefAnswer.shape.theme.shape.corners,
+    mode: z.enum(["light", "dark"]),
+  }),
+  info: z.object({ title: z.string(), description: z.string() }),
+  sections: z.array(z.object({ id: z.string(), name: z.string(), hidden: z.boolean(), html: z.string() })),
+});
+/** The page as it is saved, and its revision. `css` covers everything on it. */
+const page = z.object({ build, site, revision: z.number().int(), css: z.string() });
+
 /** What the server sends while it builds, one line of JSON each. */
-export type BuildEvent =
-  /** The page so far is saved as this revision. `css` covers everything on it. */
-  | { type: "saved"; build: Build; site: Site; revision: number; css: string }
-  | { type: "done" }
-  | { type: "failed"; message: string };
+export const buildEvent = z.discriminatedUnion("type", [
+  /** What is saved already, before it carries on. The editor may have missed the end of the last try. */
+  page.extend({ type: z.literal("resumed"), past: z.array(site) }),
+  /** One more step is saved. */
+  page.extend({ type: z.literal("saved") }),
+  z.object({ type: z.literal("done") }),
+  z.object({ type: z.literal("failed"), message: z.string() }),
+]);
+export type BuildEvent = z.infer<typeof buildEvent>;

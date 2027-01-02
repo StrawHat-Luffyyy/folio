@@ -26,10 +26,10 @@ export function readSavedPrompt(): string | null {
   }
 }
 
-/** Call once the prompt has been used, so it doesn't come back for the next site. */
-export function clearSavedPrompt() {
+/** Call once this prompt has been used, so it doesn't come back. One written since then stays. */
+export function clearSavedPrompt(used: string) {
   try {
-    localStorage.removeItem(key);
+    if (localStorage.getItem(key) === used) localStorage.removeItem(key);
   } catch {
     // Nothing was saved if storage is blocked.
   }

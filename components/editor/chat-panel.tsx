@@ -6,7 +6,7 @@ import type { Site } from "@/lib/site/types";
 import type { Selected } from "./canvas-dom";
 import type { Entry } from "./chat-log";
 import { IconButton } from "./icon-button";
-import type { BuildState } from "./use-build";
+import { isLocked, type BuildState } from "./use-build";
 import type { useChat } from "./use-chat";
 
 const ideas = {
@@ -59,7 +59,7 @@ export function ChatPanel({
     <div className="ph-no-capture flex min-h-0 flex-1 flex-col">
       <div ref={log} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 text-sm [scrollbar-width:thin]">
         {building ? (
-          <BuildLog state={building} onContinue={onContinue} />
+          <BuildLog state={building} isWaiting={chat.isWaiting} onContinue={onContinue} />
         ) : (
           chat.log.length === 0 && <p className="text-soft">Click anything on the page, then say what to change.</p>
         )}
@@ -73,7 +73,7 @@ export function ChatPanel({
               <Answer
                 entry={entry}
                 state={states[i]}
-                isBusy={chat.isWaiting || building?.status === "building"}
+                isBusy={chat.isWaiting || isLocked(building)}
                 onUndo={() => chat.undo(entry)}
                 onAgain={() => chat.askAgain(entry)}
               />
@@ -81,7 +81,7 @@ export function ChatPanel({
           ))}
         </ol>
       </div>
-      {building?.status !== "building" && (
+      {!isLocked(building) && (
         <Composer site={site} selected={selected} isWaiting={chat.isWaiting} onAsk={chat.ask} onClear={onClear} />
       )}
     </div>
@@ -254,7 +254,8 @@ function Composer({
   );
 }
 
-function BuildLog({ state, onContinue }: { state: BuildState; onContinue: () => void }) {
+/** A chat edit that is on its way has to land before the server writes again, so Continue waits for it. */
+function BuildLog({ state, isWaiting, onContinue }: { state: BuildState; isWaiting: boolean; onContinue: () => void }) {
   const { build, status, message } = state;
   const { brief, prompt, done } = build;
   return (
@@ -301,7 +302,7 @@ function BuildLog({ state, onContinue }: { state: BuildState; onContinue: () => 
         {status === "done" && <p className="text-soft">Click anything on the page, then say what to change. Nothing is live yet.</p>}
       </div>
       {status === "failed" && (
-        <Button className="self-start" onClick={onContinue}>
+        <Button className="self-start disabled:opacity-35" disabled={isWaiting} onClick={onContinue}>
           {brief ? "Continue" : "Try again"}
         </Button>
       )}

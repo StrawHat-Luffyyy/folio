@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { reportError, track } from "@/lib/analytics/client";
-import { putHtml, targetHtml, targetLabel, type EditAnswer, type Target } from "@/lib/site/ask";
+import { editAnswer, putHtml, targetHtml, targetLabel, type Target } from "@/lib/site/ask";
 import type { Autosave } from "@/lib/site/autosave";
 import type { Change } from "@/lib/site/change";
 import type { Site } from "@/lib/site/types";
@@ -27,10 +27,9 @@ export function useChat(
     if (isWaiting || running.current) return;
     finishTyping();
     const { site } = autosave.history;
-    const before = targetHtml(site, target);
     const about = { id: crypto.randomUUID(), target, label: targetLabel(site, target) ?? "Removed", request };
     const end = (status: "note" | "problem", text: string) => putEntry(siteId, { ...about, status, text });
-    if (before === null) return end("problem", "That part is no longer on the page.");
+    if (targetHtml(site, target) === null) return end("problem", "That part is no longer on the page.");
 
     const stop = new AbortController();
     running.current = stop;
@@ -48,17 +47,17 @@ export function useChat(
       });
       if (response.status === 401) return end("problem", "You’re logged out. Log in again, then try again.");
       if (!response.ok) return end("problem", "That didn’t work. Try again in a moment.");
-      const answer = (await response.json()) as EditAnswer;
+      const answer = editAnswer.parse(await response.json());
       if (stop.signal.aborted) return end("problem", "This stopped when you left the editor.");
       if (answer.status === "note") return end("note", answer.note);
       if (answer.status === "problem") return end("problem", answer.problem);
 
       finishTyping();
+      const { before, html, changes, model } = answer;
       if (targetHtml(autosave.history.site, target) !== before) {
         return end("problem", "You changed this part in the meantime, so I left it as it is.");
       }
       onStyles(answer.css);
-      const { html, changes, model } = answer;
       const next = apply(kindOf(target, before, html), (now) => putHtml(now, target, html), "ai");
       const after = next && targetHtml(next, target);
       if (!after) return end("problem", "The change couldn’t be added to the page.");

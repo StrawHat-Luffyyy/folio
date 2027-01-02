@@ -2,7 +2,7 @@ import "server-only";
 import { or } from "@prisma/orm-postgres/orm-client";
 import { database } from "@/lib/db";
 import { MAX_UNDO, type Save, type SaveResult } from "./autosave";
-import { readBuild, type Build } from "./build";
+import { isFinished, readBuild, type Build } from "./build";
 import { createSite as newSite, restoreSite } from "./change";
 import { SiteError, type Site } from "./types";
 
@@ -136,18 +136,30 @@ async function changeSteps(orm: Transaction["orm"], siteId: string, undone: numb
 
 /* AI builds and requests. */
 
-/** Makes an empty site for the AI to build from this prompt. */
-export async function createBuild(userId: string, prompt: string): Promise<string> {
+/**
+ * Makes an empty site for the AI to build from this prompt. The browser picks the id, so that
+ * sending the same one again, when the answer got lost, gives the site it made the first time.
+ */
+export async function createBuild(userId: string, prompt: string, id: string = crypto.randomUUID()): Promise<string> {
+  if (!ID.test(id)) throw new Error("That isn't a site id.");
+  const isMade = () => database().orm.public.Site.select("id").where({ id, userId }).first();
+  if (await isMade()) return id;
   const build: Build = { requestId: crypto.randomUUID(), prompt, brief: null, done: 0, activeMs: 0 };
-  const { id } = await database()
-    .orm.public.Site.select("id")
-    .create({ userId, draft: newSite({ info: { title: "New site" } }).site, build });
+  try {
+    await database()
+      .orm.public.Site.select("id")
+      .create({ id, userId, draft: newSite({ info: { title: "New site" } }).site, build });
+  } catch (error) {
+    // The first one was still being made.
+    if (!(await isMade())) throw error;
+  }
   return id;
 }
 
 /**
  * Saves the page together with how far its build is. Returns the new revision, or null if the site
- * was saved from somewhere else in the meantime.
+ * was saved from somewhere else in the meantime. The last section also completes the request, in the
+ * same transaction, so a finished page can't leave it open.
  */
 export async function saveBuild(
   userId: string,
@@ -166,8 +178,11 @@ export async function saveBuild(
     });
     if (count === 0) return false;
     if (step) await changeSteps(orm, siteId, 0, [step]);
-    // Shows that the request is still going.
-    await orm.public.AiUsage.where({ id: build.requestId, userId }).updateAndCount({ updatedAt: now });
+    await orm.public.AiUsage.where({ id: build.requestId, userId }).updateAndCount({
+      // Shows that the request is still going.
+      updatedAt: now,
+      ...(isFinished(build) && { status: "completed" }),
+    });
     return true;
   });
   return isSaved ? revision + 1 : null;

@@ -5,8 +5,11 @@ import { canvasCss } from "@/lib/site/render";
 import { finishRequest, reserveRequest, saveBuild, type SavedSite } from "@/lib/site/store";
 import { SiteError, type Site } from "@/lib/site/types";
 import { applyBrief, askForBrief } from "./brief";
-import { AiError } from "./generate";
+import { AiError, timeLimit } from "./generate";
 import { addSection } from "./section";
+
+/** The route may take 300 seconds. What isn't done by now, Continue does. */
+const LIMIT = 250_000;
 
 /**
  * Builds a page from its prompt, or carries on where a build stopped. Each step is saved before it
@@ -25,7 +28,13 @@ export async function* runBuild({
   signal: AbortSignal;
 }): AsyncGenerator<BuildEvent> {
   let { site, revision, build } = saved;
+  // The editor may have missed the last step, when its connection was lost.
+  const resumed = async (): Promise<BuildEvent> => {
+    const { past } = saved;
+    return { type: "resumed", build, site, revision, past, css: await canvasCss(site, past) };
+  };
   if (isFinished(build)) {
+    yield await resumed();
     yield { type: "done" };
     return;
   }
@@ -38,18 +47,20 @@ export async function* runBuild({
     return;
   }
 
-  const job = { userId, siteId, requestId, signal };
+  const limit = timeLimit(signal, LIMIT);
+  const job = { userId, siteId, requestId, signal: limit.signal };
   const before = { ms: build.activeMs, at: performance.now() };
   // Hand edits came before this, so Undo has to be able to go back to them.
   let step = saved.past.length > 0 ? site : undefined;
-  let outcome: "completed" | "failed" = "failed";
 
   async function save(next: Site, progress: Partial<Build>): Promise<BuildEvent> {
-    build = { ...build, ...progress, activeMs: Math.round(before.ms + performance.now() - before.at) };
-    const savedAs = await saveBuild(userId, siteId, { revision, site: next, build, step });
+    const activeMs = Math.round(before.ms + performance.now() - before.at);
+    const nextBuild = { ...build, ...progress, activeMs };
+    const savedAs = await saveBuild(userId, siteId, { revision, site: next, build: nextBuild, step });
     if (savedAs === null) {
       throw new SiteError("This site was changed somewhere else, such as in another tab. Reload to carry on.");
     }
+    build = nextBuild;
     site = next;
     revision = savedAs;
     step = undefined;
@@ -57,7 +68,8 @@ export async function* runBuild({
   }
 
   try {
-    if (!build.brief) {
+    if (build.brief) yield await resumed();
+    else {
       const { output } = await askForBrief(job, build.prompt);
       const { site: styled, brief } = applyBrief(site, output);
       yield await save(styled, { brief });
@@ -68,8 +80,6 @@ export async function* runBuild({
       model = next.model;
       yield await save(next.site, { done: build.done + 1 });
     }
-    outcome = "completed";
-    await finishRequest(userId, requestId, outcome);
     await sendServer(userId, "site_generated", {
       site_id: siteId,
       start: "prompt",
@@ -89,6 +99,7 @@ export async function* runBuild({
     };
   } finally {
     // Also when nobody is listening any more. The next Continue can then take it up at once.
-    if (outcome === "failed") await finishRequest(userId, requestId, outcome);
+    limit.clear();
+    if (!isFinished(build)) await finishRequest(userId, requestId, "failed");
   }
 }

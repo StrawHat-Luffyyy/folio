@@ -72,6 +72,9 @@ export type AnalyticsEvents = {
 /** Events that belong to the app's own PostHog project. */
 export type AppEvent = Exclude<keyof AnalyticsEvents, "site_viewed">;
 
+/** Each call to a model. Its properties are PostHog's own, filled in by `traceGeneration`. */
+export const AI_GENERATION = "$ai_generation";
+
 /** Added to everything we send, including pageviews and errors. */
 export const baseProperties = {
   // Set in next.config.ts. Only the production deployment counts as prod.

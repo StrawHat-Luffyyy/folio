@@ -14,6 +14,8 @@ export function PromptForm() {
   const [problem, setProblem] = useState("");
   const [isStarting, start] = useTransition();
   const box = useRef<HTMLTextAreaElement>(null);
+  /** Trying again with the same words can't make a second site. */
+  const last = useRef({ text: "", id: "" });
 
   function submit() {
     if (isStarting) return;
@@ -30,11 +32,13 @@ export function PromptForm() {
       template: null,
       prompt_length: text.length,
     });
+    if (last.current.text !== text) last.current = { text, id: crypto.randomUUID() };
     start(async () => {
       try {
-        const started = await startBuild(text);
-        if ("problem" in started) setProblem(started.problem);
-        else router.push(`/editor/${started.siteId}`);
+        const started = await startBuild(text, last.current.id);
+        if ("problem" in started) return setProblem(started.problem);
+        last.current = { text: "", id: "" };
+        router.push(`/editor/${started.siteId}`);
       } catch (error) {
         reportError(error);
         setProblem("That didn’t work. Try again in a moment.");

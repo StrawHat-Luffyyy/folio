@@ -3,7 +3,7 @@ import { runBuild } from "@/lib/ai/build";
 import type { BuildEvent } from "@/lib/site/build";
 import { getSite } from "@/lib/site/store";
 
-/** Long enough for a brief and eight sections. What is done by then is saved, and Continue does the rest. */
+/** `runBuild` stops itself before this. What is done by then is saved, and Continue does the rest. */
 export const maxDuration = 300;
 
 /** Builds the user's own site from its saved prompt and streams each step as a line of JSON. */

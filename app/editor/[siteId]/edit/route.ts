@@ -4,16 +4,16 @@ import { z } from "zod";
 import { editTarget } from "@/lib/ai/edit";
 import { AiError } from "@/lib/ai/generate";
 import { reportServerError } from "@/lib/analytics/server";
-import { MAX_REQUEST, type EditAnswer } from "@/lib/site/ask";
+import { MAX_REQUEST, targetShape, type EditAnswer } from "@/lib/site/ask";
 import { canvasCss } from "@/lib/site/render";
 import { finishRequest, getSite, reserveRequest } from "@/lib/site/store";
 import { SiteError } from "@/lib/site/types";
 
-/** Two tries with their retries. */
+/** `editTarget` stops well before this, so there is time to say so. */
 export const maxDuration = 300;
 
 const body = z.object({
-  target: z.object({ kind: z.enum(["section", "element"]), id: z.string().min(1).max(100) }),
+  target: targetShape,
   request: z.string().trim().min(1).max(MAX_REQUEST),
 });
 
@@ -47,7 +47,8 @@ export async function POST(request: Request, { params }: RouteContext<"/editor/[
     // Also for the page as it is now, because Undo brings that back.
     const css = await canvasCss(edit.site, [...past, site]);
     outcome = "completed";
-    return answer({ status: "changed", html: edit.html, changes: edit.changes, model: edit.model, css });
+    const { before, html, changes, model } = edit;
+    return answer({ status: "changed", before, html, changes, model, css });
   } catch (error) {
     const isExpected = error instanceof AiError || error instanceof SiteError;
     if (!isExpected) await reportServerError(error, userId);

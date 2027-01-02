@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { ai, refusal } from "@/test/ai";
-import { AiError, generate } from "./generate";
+import { AiError, generate, timeLimit } from "./generate";
 
 vi.mock("./models", async () => (await import("@/test/ai")).models);
 vi.mock("posthog-node", async () => (await import("@/test/ai")).posthog);
@@ -129,6 +129,27 @@ test("stops waiting for a model that never answers", async () => {
   ai.answer("hang", "hang", "never asked");
   await expect(ask({ timeoutMs: 20 })).rejects.toMatchObject({ reason: "timeout" });
   expect(ai.calls).toHaveLength(2);
+});
+
+test("a request that ran out of time says so, and doesn't ask again", async () => {
+  vi.useRealTimers();
+  const limit = timeLimit(undefined, 20);
+  ai.answer("hang", "never asked");
+  await expect(ask({ signal: limit.signal })).rejects.toMatchObject({ reason: "timeout" });
+  await expect(ask({ signal: limit.signal })).rejects.toMatchObject({ reason: "timeout" });
+  expect(ai.left).toBe(1);
+  limit.clear();
+});
+
+test("a request with a time limit still stops when its user leaves", async () => {
+  vi.useRealTimers();
+  const stop = new AbortController();
+  const limit = timeLimit(stop.signal, 60_000);
+  ai.answer("hang");
+  const answer = ask({ signal: limit.signal });
+  setTimeout(() => stop.abort(), 10);
+  await expect(answer).rejects.toMatchObject({ reason: "stopped" });
+  limit.clear();
 });
 
 test("stops at once when nobody wants the answer any more", async () => {

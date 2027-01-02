@@ -1,17 +1,23 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { reportError } from "@/lib/analytics/client";
-import { isFinished, type Build, type BuildEvent } from "@/lib/site/build";
+import { buildEvent, isFinished, type Build, type BuildEvent } from "@/lib/site/build";
 
 type Saved = Extract<BuildEvent, { type: "saved" }>;
+type Resumed = Extract<BuildEvent, { type: "resumed" }>;
 
 export type BuildState = {
   build: Build;
   status: "building" | "failed" | "done";
   /** Why it stopped. */
   message?: string;
+  /** The connection was lost, so the server may have saved more than this page shows. */
+  isBehind?: boolean;
 };
 
-const lost = "The connection was lost. What was finished is saved.";
+/** An edit to a page the server is changing, or has changed already, would be lost. */
+export const isLocked = (state: BuildState | null) => state?.status === "building" || state?.isBehind === true;
+
+const lost = "The connection was lost. What was finished is saved. Carry on from there, or reload the page to edit it.";
 
 /**
  * Runs the site's build and passes on each step. A new one starts by itself. One that stopped
@@ -20,9 +26,11 @@ const lost = "The connection was lost. What was finished is saved.";
 export function useBuild(
   siteId: string,
   saved: Build | null,
-  { prepare, onSaved, onEnd }: {
+  { prepare, onResumed, onSaved, onEnd }: {
     /** Saves hand edits first. False if that didn't work. */
     prepare: () => Promise<boolean>;
+    /** The saved page, before it carries on. */
+    onResumed: (event: Resumed) => void;
     onSaved: (event: Saved, isFirst: boolean) => void;
     /** It finished or stopped. */
     onEnd: () => void;
@@ -36,6 +44,7 @@ export function useBuild(
     },
   );
 
+  const resume = useEffectEvent(onResumed);
   const step = useEffectEvent(onSaved);
   const end = useEffectEvent(onEnd);
   const getReady = useEffectEvent(prepare);
@@ -47,6 +56,10 @@ export function useBuild(
     const fail = (message: string) => {
       setState((now) => now && { ...now, status: "failed", message });
       end();
+    };
+    const lose = () => {
+      fail(lost);
+      setState((now) => now && { ...now, isBehind: true });
     };
 
     async function run() {
@@ -64,11 +77,14 @@ export function useBuild(
           end();
           return;
         }
-        step(event, isFirst);
-        isFirst = false;
+        if (event.type === "resumed") resume(event);
+        else {
+          step(event, isFirst);
+          isFirst = false;
+        }
         setState({ build: event.build, status: "building" });
       }
-      fail(lost);
+      lose();
     }
 
     // React mounts twice in development. Waiting a moment starts one build, not two.
@@ -77,7 +93,7 @@ export function useBuild(
         if (stop.signal.aborted) return;
         // `fetch` and a broken stream throw a TypeError. Anything else is a bug.
         if (!(error instanceof TypeError)) reportError(error);
-        fail(lost);
+        lose();
       });
     });
     return () => {
@@ -102,6 +118,6 @@ async function* readLines(body: ReadableStream<Uint8Array>): AsyncGenerator<Buil
     if (done) return;
     const lines = (rest + value).split("\n");
     rest = lines.pop() ?? "";
-    for (const line of lines) if (line) yield JSON.parse(line) as BuildEvent;
+    for (const line of lines) if (line) yield buildEvent.parse(JSON.parse(line));
   }
 }

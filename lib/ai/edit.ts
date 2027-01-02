@@ -2,9 +2,9 @@ import "server-only";
 import { z } from "zod";
 import { putHtml, targetHtml, type Target } from "@/lib/site/ask";
 import { SiteError, type Site } from "@/lib/site/types";
-import { AiError, generate, type Job } from "./generate";
+import { AiError, generate, timeLimit, type Job } from "./generate";
 import { contentRules, htmlRules, pageSoFar, quote } from "./rules";
-import { onlyHtml, problemsWith } from "./section";
+import { hasWords, onlyHtml, problemsWith } from "./section";
 
 const answer = z.object({
   html: z.string().describe("The whole target with the change made. The same HTML as before if nothing should change."),
@@ -29,10 +29,22 @@ The change:
 - If the request is about another part of the page, needs something that isn't possible, or asks to delete the whole target, change nothing and say so in reply.
 - Write changes and reply in the language of the request, in plain words without HTML or class names.`;
 
-export type Edit = { html: string; site: Site; changes: string[]; model: string } | { note: string };
+export type Edit = { before: string; html: string; site: Site; changes: string[]; model: string } | { note: string };
+
+/** For both tries together. The route may take 300 seconds, and nobody waits that long for an edit. */
+const LIMIT = 150_000;
 
 /** Asks for a change to one part of the page. Everything outside the target stays as it is. */
-export async function editTarget(
+export async function editTarget(job: Job, edit: Parameters<typeof tryEdit>[1]): Promise<Edit> {
+  const limit = timeLimit(job.signal, LIMIT);
+  try {
+    return await tryEdit({ ...job, signal: limit.signal }, edit);
+  } finally {
+    limit.clear();
+  }
+}
+
+async function tryEdit(
   job: Job,
   { site, target, request, direction }: { site: Site; target: Target; request: string; direction?: string },
 ): Promise<Edit> {
@@ -87,7 +99,7 @@ export async function editTarget(
     return { note };
   }
   const changes = best.output.changes.map((change) => line(change, 120)).filter(Boolean).slice(0, 6);
-  return { html, site: best.site, changes: changes.length > 0 ? changes : ["Changed it as you asked"], model: best.model };
+  return { before, html, site: best.site, changes: changes.length > 0 ? changes : ["Changed it as you asked"], model: best.model };
 }
 
 /** Puts the HTML in the page through the filter. Without a site it can't be used. */
@@ -104,5 +116,5 @@ function tryHtml(site: Site, target: Target, before: string, html: string): { si
   }
 }
 
-const hasContent = (html: string) => /<img\b/.test(html) || /[\p{L}\p{N}]/u.test(html.replace(/<[^>]*>/g, ""));
+const hasContent = (html: string) => /<img\b/.test(html) || hasWords(html);
 const line = (text: string, max: number) => text.replace(/\s+/g, " ").trim().slice(0, max);

@@ -39,7 +39,7 @@ export async function addSection(
     generate({ job, name, tier: "strong", instructions: instructions(site), prompt: request + extra });
 
   const first = await ask("build_section");
-  const draft = tryHtml(site, section.name, first.output);
+  const draft = tryHtml(site, section, first.output);
   if (draft.site && draft.problems.length === 0) return { site: draft.site, model: first.model };
 
   const problems = draft.problems.map((problem) => `- ${problem}`).join("\n");
@@ -48,7 +48,7 @@ export async function addSection(
       "repair_section",
       `\n\nYour first try was:\n${first.output}\n\nIt had these problems. Write the whole section again without them:\n${problems}`,
     );
-    const repaired = tryHtml(site, section.name, second.output);
+    const repaired = tryHtml(site, section, second.output);
     const isBetter = repaired.site && (!draft.site || repaired.problems.length <= draft.problems.length);
     if (isBetter && repaired.site) return { site: repaired.site, model: second.model };
   } catch (error) {
@@ -60,12 +60,12 @@ export async function addSection(
 }
 
 /** Puts the HTML through the filter. Without a site there is nothing worth showing. */
-function tryHtml(site: Site, name: string, answer: string): { site: Site | null; problems: string[] } {
+function tryHtml(site: Site, { id, name }: { id: string; name: string }, answer: string): { site: Site | null; problems: string[] } {
   const html = onlyHtml(answer);
   try {
-    const change = insertSection(site, { name, html });
+    const change = insertSection(site, { id, name, html });
     const added = change.site.sections[change.site.sections.length - 1].html;
-    if (!/[\p{L}\p{N}]/u.test(added.replace(/<[^>]*>/g, ""))) {
+    if (!hasWords(added)) {
       return { site: null, problems: ["There was no text left in it."] };
     }
     return { site: change.site, problems: problemsWith(html, change.removed) };
@@ -74,6 +74,9 @@ function tryHtml(site: Site, name: string, answer: string): { site: Site | null;
     return { site: null, problems: [error.message] };
   }
 }
+
+/** Entities such as `&nbsp;` have letters but show none. */
+export const hasWords = (html: string) => /[\p{L}\p{N}]/u.test(html.replace(/<[^>]*>|&#?\w+;/g, ""));
 
 /** Tailwind's own colors. Our theme doesn't have them, so they do nothing. */
 const foreignColor =

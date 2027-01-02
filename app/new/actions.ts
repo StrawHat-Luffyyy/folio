@@ -7,14 +7,14 @@ import { createBuild } from "@/lib/site/store";
 
 export type Started = { siteId: string } | { problem: string };
 
-/** Makes a site for this prompt. The editor then builds it. */
-export async function startBuild(prompt: string): Promise<Started> {
+/** Makes a site for this prompt. The editor then builds it. A retry sends the same `id`. */
+export async function startBuild(prompt: string, id: string): Promise<Started> {
   const { userId } = await auth();
   if (!userId) return { problem: "You’re logged out. Log in again to build your site." };
   const text = typeof prompt === "string" ? prompt.trim() : "";
   if (!text) return { problem: "Describe your site first. A sentence is enough." };
   if (text.length > MAX_PROMPT) return { problem: tooLong };
-  const siteId = await createBuild(userId, text);
+  const siteId = await createBuild(userId, text, id);
   // So that going back shows it on the dashboard.
   revalidatePath("/dashboard");
   return { siteId };

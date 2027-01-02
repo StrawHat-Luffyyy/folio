@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/button";
 import { PromptCard, useSavedPrompt } from "@/components/saved-prompt";
 import { reportError } from "@/lib/analytics/client";
@@ -15,6 +15,8 @@ export function NewSite() {
   const [problem, setProblem] = useState("");
   const [tries, setTries] = useState(0);
   const [isLeaving, setLeaving] = useState(false);
+  /** The same for each try, so that trying again can't make a second site. */
+  const siteId = useRef("");
 
   // Logging in leads here too. Without a prompt, people want the sites they have.
   const hasNone = prompt !== undefined && !prompt && !isLeaving;
@@ -26,11 +28,12 @@ export function NewSite() {
     if (!prompt) return;
     // React mounts twice in development. Waiting a moment makes one site, not two.
     const timer = setTimeout(async () => {
+      siteId.current ||= crypto.randomUUID();
       try {
-        const started = await startBuild(prompt);
+        const started = await startBuild(prompt, siteId.current);
         if ("problem" in started) return setProblem(started.problem);
         setLeaving(true);
-        clearSavedPrompt();
+        clearSavedPrompt(prompt);
         router.replace(`/editor/${started.siteId}`);
       } catch (error) {
         reportError(error);

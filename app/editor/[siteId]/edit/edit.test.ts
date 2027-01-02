@@ -85,6 +85,16 @@ describe("one element", () => {
   });
 });
 
+test("says which version it worked on, so the editor can tell if that changed meanwhile", async () => {
+  expect(changed(await ask(heading, reply("<h1>Maya</h1>"))).before).toBe(targetHtml(page, heading));
+  expect(changed(await ask(work, reply("<h2>Work</h2>"))).before).toBe(targetHtml(page, work));
+});
+
+test("an answer with only a space in it isn't a change", async () => {
+  const empty = reply("<h1>&nbsp;</h1>");
+  expect(await ask(heading, empty, empty)).toMatchObject({ status: "problem" });
+});
+
 test("a whole section changes without touching the others", async () => {
   const before = targetHtml(page, work)!;
   const { html } = changed(await ask(work, reply(before.replace("Checkout rebuild", "Checkout"))));

@@ -21,7 +21,7 @@ import { SectionsPanel } from "./sections-panel";
 import { Toast, type Message } from "./toast";
 import { Toolbar } from "./toolbar";
 import { useAutosave } from "./use-autosave";
-import { useBuild, type BuildState } from "./use-build";
+import { isLocked, useBuild, type BuildState } from "./use-build";
 import { useChat } from "./use-chat";
 import { useSite, type EditKind } from "./use-site";
 
@@ -121,6 +121,12 @@ export function Editor({
 
   const { state: building, carryOn } = useBuild(siteId, build, {
     prepare: () => saving.autosave.settle(),
+    onResumed({ site, revision, past, css }) {
+      const history = { site, past };
+      saving.autosave.adopt(revision, history);
+      adopt(history);
+      addStyles(css);
+    },
     onSaved({ site: next, revision: nextRevision, css }, isFirst) {
       const { site: before, past } = saving.autosave.history;
       // The server keeps the same step, so that Undo goes back to edits made before continuing.
@@ -147,7 +153,8 @@ export function Editor({
   });
   const isBuilding = building?.status === "building";
   /** The page can only be looked at, either because someone asked or because the AI is writing it. */
-  const readOnly = preview || isBuilding;
+  const locked = isLocked(building);
+  const readOnly = preview || locked;
 
   const shown = useMemo(
     () => (triedAccent ? setTheme(site, { colors: { accent: triedAccent } }).site : site),
@@ -161,7 +168,14 @@ export function Editor({
     return next;
   };
 
+  function continueBuild() {
+    // Its Undo would change the page while the server does.
+    setMessage(null);
+    carryOn();
+  }
+
   function goBack() {
+    if (locked) return;
     setMessage(null);
     setTriedAccent(null);
     undo();
@@ -213,7 +227,7 @@ export function Editor({
     if (event.key === "Escape") {
       if (preview) togglePreview();
       else if (sheetOpen) setSheet(null);
-      else if (!isBuilding) setSelected(null);
+      else if (!locked) setSelected(null);
     } else if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z") {
       // A field being typed in has an undo of its own.
       if ((event.target as Element | null)?.closest?.("input:not([type=color]), textarea")) return;
@@ -262,11 +276,11 @@ export function Editor({
         </div>
         <div className="flex items-center justify-end gap-2">
           {!preview && (
-            <IconButton icon="undo" label="Undo" off={!canUndo || isBuilding} onClick={goBack}>
+            <IconButton icon="undo" label="Undo" off={!canUndo || locked} onClick={goBack}>
               <span className="max-desk:hidden">Undo</span>
             </IconButton>
           )}
-          <Button variant="secondary" className="disabled:opacity-35 desk:min-h-9" disabled={isBuilding} onClick={togglePreview}>
+          <Button variant="secondary" className="disabled:opacity-35 desk:min-h-9" disabled={locked} onClick={togglePreview}>
             {preview ? "Exit preview" : "Preview"}
           </Button>
           {!preview && (
@@ -292,7 +306,7 @@ export function Editor({
             </div>
             <ChatPanel
               building={building}
-              onContinue={carryOn}
+              onContinue={continueBuild}
               chat={chat}
               site={site}
               past={past}
@@ -329,7 +343,7 @@ export function Editor({
           }
         >
           {isEmpty && building && building.status !== "done" && (
-            <BuildStart state={building} onContinue={carryOn} />
+            <BuildStart state={building} isWaiting={chat.isWaiting} onContinue={continueBuild} />
           )}
           {isEmpty && (!building || building.status === "done") && (
             <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 bg-bg p-6 text-center">
@@ -352,7 +366,7 @@ export function Editor({
         {!preview && (
           <aside
             aria-label="Look and sections"
-            inert={isBuilding}
+            inert={locked}
             className={`${panelClasses(sheet === "panel")} desk:w-75 desk:border-l desk:border-line inert:*:opacity-35 ${panelOpen ? "" : "desk:hidden"}`}
           >
             <div className="flex items-center gap-1 border-b border-line p-2">
@@ -392,7 +406,7 @@ export function Editor({
           )}
           <Button variant="secondary" onClick={() => setSheet("chat")}>Chat</Button>
           {tabs.map(([id, name]) => (
-            <Button key={id} variant="secondary" disabled={isBuilding} className="disabled:opacity-35" onClick={() => openPanel(id)}>
+            <Button key={id} variant="secondary" disabled={locked} className="disabled:opacity-35" onClick={() => openPanel(id)}>
               {name}
             </Button>
           ))}
@@ -420,7 +434,7 @@ export function Editor({
 }
 
 /** Over the page while it is still empty. The phone has no open chat, so the button is here too. */
-function BuildStart({ state, onContinue }: { state: BuildState; onContinue: () => void }) {
+function BuildStart({ state, isWaiting, onContinue }: { state: BuildState; isWaiting: boolean; onContinue: () => void }) {
   return (
     <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 bg-bg p-6 text-center">
       <h2 className={`text-heading ${state.status === "building" ? "animate-pulse" : ""}`}>
@@ -428,7 +442,7 @@ function BuildStart({ state, onContinue }: { state: BuildState; onContinue: () =
       </h2>
       <p className="max-w-xs text-soft">{state.message ?? buildWords(state)}</p>
       {state.status === "failed" && (
-        <Button className="mt-2 desk:hidden" onClick={onContinue}>
+        <Button className="mt-2 disabled:opacity-35 desk:hidden" disabled={isWaiting} onClick={onContinue}>
           {state.build.brief ? "Continue" : "Try again"}
         </Button>
       )}

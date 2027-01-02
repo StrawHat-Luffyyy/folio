@@ -1,23 +1,26 @@
 import { useSyncExternalStore } from "react";
-import type { Target } from "@/lib/site/ask";
+import { z } from "zod";
+import { targetShape } from "@/lib/site/ask";
 
 /*
  * What was asked in the chat and what came of it. It stays in this browser tab: a refresh keeps it,
  * and closing the tab forgets it.
  */
 
-export type Entry = {
-  id: string;
-  target: Target;
+const about = z.object({
+  id: z.string(),
+  target: targetShape,
   /** What the target was called when it was asked about. */
-  label: string;
-  request: string;
-} & (
-  | { status: "waiting" }
-  | { status: "changed"; changes: string[]; before: string; after: string }
-  | { status: "note"; text: string }
-  | { status: "problem"; text: string }
-);
+  label: z.string(),
+  request: z.string(),
+});
+const entryShape = z.discriminatedUnion("status", [
+  about.extend({ status: z.literal("waiting") }),
+  about.extend({ status: z.literal("changed"), changes: z.array(z.string()), before: z.string(), after: z.string() }),
+  about.extend({ status: z.literal("note"), text: z.string() }),
+  about.extend({ status: z.literal("problem"), text: z.string() }),
+]);
+export type Entry = z.infer<typeof entryShape>;
 
 const NONE: Entry[] = [];
 const MAX_ENTRIES = 30;
@@ -32,10 +35,13 @@ function read(siteId: string): Entry[] {
   try {
     const stored: unknown = JSON.parse(sessionStorage.getItem(key(siteId)) ?? "[]");
     if (Array.isArray(stored)) {
-      log = (stored as Entry[]).map((entry) =>
+      log = stored.flatMap((item): Entry[] => {
+        const entry = entryShape.safeParse(item).data;
+        if (!entry) return [];
+        if (entry.status !== "waiting") return [entry];
         // The page was reloaded before the answer came.
-        entry.status === "waiting" ? { ...entry, status: "problem", text: "This stopped when the page was closed." } : entry,
-      );
+        return [{ ...entry, status: "problem", text: "This stopped when the page was closed." }];
+      });
     }
   } catch {
     // Storage is blocked or what's in it makes no sense. The chat starts empty.
