@@ -6,18 +6,20 @@ import { startSite } from "@/app/new/actions";
 import { Button } from "@/components/button";
 import { ChosenTemplate, useTemplateChoice } from "@/components/template-choice";
 import { reportError, track } from "@/lib/analytics/client";
-import { MAX_PROMPT, tooLong } from "@/lib/saved-prompt";
+import { emptyPrompt, MAX_PROMPT, tooLong } from "@/lib/saved-prompt";
 import { templateList } from "@/lib/site/templates/list";
 
 /** Describes a new site, which the AI then builds in the editor, or takes a design as it is. */
 export function PromptForm() {
   const router = useRouter();
   const [prompt, setPrompt] = useState("");
-  const [problem, setProblem] = useState("");
+  const [lastProblem, setProblem] = useState("");
   const [isStarting, start] = useTransition();
   const { chosen, box } = useTemplateChoice();
   /** A design without words is copied as it is. */
   const isCopy = chosen !== null && !prompt.trim();
+  // Choosing a design is enough to go on.
+  const problem = isCopy && lastProblem === emptyPrompt ? "" : lastProblem;
   /** Trying again with the same words and design can't make a second site. */
   const last = useRef({ what: "", id: "" });
 
@@ -25,7 +27,7 @@ export function PromptForm() {
     if (isStarting) return;
     const text = prompt.trim();
     if ((!text && !chosen) || text.length > MAX_PROMPT) {
-      setProblem(text ? tooLong : "Describe your site first. A sentence is enough.");
+      setProblem(text ? tooLong : emptyPrompt);
       box.current?.focus();
       return;
     }

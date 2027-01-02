@@ -99,6 +99,11 @@ describe("the Text tab", () => {
     expect(classOf(toggleStyle(light, h1, "bold", false).site)).toBe("text-6xl md:font-medium font-bold!");
   });
 
+  test.each([["400", false, "font-bold!"], ["700", true, "font-normal!"]])("bold still works when weight %s was what the design has", (weight, isOn, result) => {
+    const same = setText(site, h1, "weight", weight).site;
+    expect(classOf(toggleStyle(same, h1, "bold", isOn, isOn).site)).toBe(`text-6xl md:font-medium ${result}`);
+  });
+
   test("knows the font a text shows in, also from around it", () => {
     const themed = setTheme(site, { fonts: "editorial" }).site;
     const fontOf = (text: string) => textInfo(themed, idOf(text))?.font.family;

@@ -63,13 +63,13 @@ export function ChosenTemplate({ className = "" }: { className?: string }) {
   );
 }
 
-/** Keeps what was written and chosen, and goes on to the build, or to signing up first. */
+/** Keeps what was written and chosen, and goes on to the build, or to signing up first. False if it can't be kept. */
 export function useLeaveToBuild(source: "landing" | "template") {
   const router = useRouter();
   const { isSignedIn } = useAuth();
   const [isLeaving, startLeaving] = useTransition();
-  function leave(start: Start, usedChip = false) {
-    saveStart(start);
+  function leave(start: Start, usedChip = false): boolean {
+    if (!saveStart(start)) return false;
     track("prompt_submitted", {
       source,
       used_chip: usedChip,
@@ -77,6 +77,7 @@ export function useLeaveToBuild(source: "landing" | "template") {
       prompt_length: start.prompt.length,
     });
     startLeaving(() => router.push(isSignedIn ? "/new" : "/sign-up"));
+    return true;
   }
   return { isLeaving, leave };
 }

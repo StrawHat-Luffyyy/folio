@@ -45,7 +45,7 @@ export function Toolbar({
   onStyle: () => void;
 }) {
   const [linking, setLinking] = useState(false);
-  const { kind, sectionId, bold, italic, align, link } = details;
+  const { kind, sectionId, bold, italic, designed, align, link } = details;
   const { id } = selected;
   const font = kind === "text" ? textInfo(site, id)?.font : undefined;
   const canBeBold = bold || !font || isBoldPossible(font);
@@ -100,13 +100,19 @@ export function Toolbar({
                 label={canBeBold ? "Bold" : `${font.family} has no bold`}
                 off={!canBeBold}
                 aria-pressed={bold}
-                onClick={() => edit("style", (now) => toggleStyle(now, id, "bold", bold))}
+                onClick={() => {
+                  const asDesigned = designed().bold;
+                  edit("style", (now) => toggleStyle(now, id, "bold", bold, asDesigned));
+                }}
               />
               <IconButton
                 icon="italic"
                 label="Italic"
                 aria-pressed={italic}
-                onClick={() => edit("style", (now) => toggleStyle(now, id, "italic", italic))}
+                onClick={() => {
+                  const asDesigned = designed().italic;
+                  edit("style", (now) => toggleStyle(now, id, "italic", italic, asDesigned));
+                }}
               />
               <Gap />
               {align && (

@@ -91,7 +91,7 @@ export async function* runBuild({
     if (build.brief) yield await resumed();
     else if (template) {
       const { output, isFallback } = await askForPlan(job, build.prompt, template);
-      const { site: styled, brief } = applyPlan(site, template, output);
+      const { site: styled, brief } = applyPlan(site, template, output, build.prompt);
       yield await save(styled, { brief, usedFallback: isFallback });
     } else {
       const asked = askForBrief(job, build.prompt);

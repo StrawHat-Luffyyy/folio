@@ -10,7 +10,7 @@ import {
 import { Icon } from "@/components/icons";
 import { ChosenTemplate, useLeaveToBuild, useTemplateChoice } from "@/components/template-choice";
 import { addGithubToPrompt, parseGithubUsername } from "@/lib/github";
-import { MAX_PROMPT, tooLong } from "@/lib/saved-prompt";
+import { emptyPrompt, MAX_PROMPT, notSaved, tooLong } from "@/lib/saved-prompt";
 import { templateList } from "@/lib/site/templates/list";
 import { useReducedMotion } from "./hooks";
 import { siteIds, sites, type SiteId } from "./samples";
@@ -58,7 +58,7 @@ export function PromptBox({
   const { chosen, box: promptRef } = useTemplateChoice();
   const [prompt, setPrompt] = useState("");
   const [usedChip, setUsedChip] = useState(false);
-  const [promptError, setPromptError] = useState("");
+  const [problem, setPromptError] = useState("");
   const [githubOpen, setGithubOpen] = useState(false);
   const [github, setGithub] = useState("");
   const [githubError, setGithubError] = useState("");
@@ -69,6 +69,8 @@ export function PromptBox({
   const showingExample = !prompt && !focused && !chosen;
   /** A design without words is copied as it is. */
   const isCopy = chosen !== null && !prompt.trim();
+  // Choosing a design is enough to go on.
+  const promptError = isCopy && problem === emptyPrompt ? "" : problem;
   const typedRef = useTyped(sites[example].prompt, showingExample);
 
   function changePrompt(value: string) {
@@ -118,7 +120,7 @@ export function PromptBox({
     if (isLeaving) return;
     const text = prompt.trim();
     if (!text && !chosen) {
-      setPromptError("Describe your site first. A sentence is enough.");
+      setPromptError(emptyPrompt);
       promptRef.current?.focus();
       return;
     }
@@ -127,7 +129,7 @@ export function PromptBox({
       promptRef.current?.focus();
       return;
     }
-    leave({ prompt: text, template: chosen }, usedChip);
+    setPromptError(leave({ prompt: text, template: chosen }, usedChip) ? "" : notSaved);
   }
 
   return (

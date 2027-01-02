@@ -38,13 +38,20 @@ export const changeClasses = (site: Site, id: string, edit: (classes: string[]) 
 /** The weights the Text tab sets. Bold takes their place. */
 const handWeight = /^font-(thin|extralight|light|normal|medium|semibold|bold|extrabold|black)!$/;
 
-/** `isOn` is how the element looks now. Its own classes may already make it bold. */
-export function toggleStyle(site: Site, id: string, style: Switch, isOn: boolean): Change {
+/** Whether a class is one that `toggleStyle` takes off. */
+export const isSwitchClass = (name: string): boolean =>
+  handWeight.test(name) || Object.values(switches).some(({ on, off }) => name === on || name === off);
+
+/**
+ * `isOn` is how the element looks now. Its own classes may already make it bold. `isOnAsDesigned` is
+ * how it looks without ours, which the Text tab can have set to what the design does anyway.
+ */
+export function toggleStyle(site: Site, id: string, style: Switch, isOn: boolean, isOnAsDesigned = !isOn): Change {
   const { on, off } = switches[style];
   return changeClasses(site, id, (classes) => {
     const own = classes.filter((name) => name !== on && name !== off && !(style === "bold" && handWeight.test(name)));
     // Taking our own class off is enough to go back.
-    return classes.includes(isOn ? on : off) ? own : [...own, isOn ? off : on];
+    return classes.includes(isOn ? on : off) && isOnAsDesigned !== isOn ? own : [...own, isOn ? off : on];
   });
 }
 
@@ -72,11 +79,17 @@ export function duplicateSection(site: Site, id: string): Change {
   if (!section) throw new SiteError("That section is no longer on the page.");
   const name = `${section.name.slice(0, 55).trim()} copy`;
   const taken = new Set(site.sections.flatMap(({ html }) => foldNames(html)));
+  const renamed = new Map<string, string>();
   const html = renameFolds(section.html, (fold) => {
+    const known = renamed.get(fold);
+    if (known) return known;
     const base = fold.replace(/-\d+$/, "");
     let n = 2;
     while (taken.has(`${base}-${n}`)) n++;
-    return `${base}-${n}`;
+    const next = `${base}-${n}`;
+    taken.add(next);
+    renamed.set(fold, next);
+    return next;
   });
   const change = insertSection(site, { name, html }, at + 1);
   const copy = change.site.sections[at + 1];

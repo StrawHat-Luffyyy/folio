@@ -11,17 +11,31 @@ const templateKey = "folio:template";
 export const MAX_PROMPT = 20_000;
 export const tooLong = `That’s too long. Keep it under ${MAX_PROMPT.toLocaleString("en")} characters.`;
 
+export const emptyPrompt = "Describe your site first. A sentence is enough.";
+export const notSaved = "Your browser didn’t let us save this. Allow this site to store data, then try again.";
+
 /** A prompt, a template or both. A template without words becomes a copy, without AI. */
 export type Start = { prompt: string; template: TemplateId | null };
 
-/** Takes the place of whatever was saved before. Returns false when the browser blocks storage. */
+/** Takes the place of whatever was saved before. Returns false when the browser blocks storage or it's full. */
 export function saveStart({ prompt, template }: Start): boolean {
   try {
     write(promptKey, prompt);
     write(templateKey, template);
     return true;
   } catch {
+    // Half of it with half of an older one would be worse than nothing.
+    forget();
     return false;
+  }
+}
+
+function forget() {
+  try {
+    localStorage.removeItem(promptKey);
+    localStorage.removeItem(templateKey);
+  } catch {
+    // Nothing was saved if storage is blocked.
   }
 }
 
@@ -46,11 +60,5 @@ export function readSavedTemplate(): TemplateId | null {
 
 /** Call once these have been used, so they don't come back. Ones saved since then stay. */
 export function clearSavedStart({ prompt, template }: Start) {
-  try {
-    if ((read(promptKey) ?? "") !== prompt || readSavedTemplate() !== template) return;
-    localStorage.removeItem(promptKey);
-    localStorage.removeItem(templateKey);
-  } catch {
-    // Nothing was saved if storage is blocked.
-  }
+  if ((read(promptKey) ?? "") === prompt && readSavedTemplate() === template) forget();
 }

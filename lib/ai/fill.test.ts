@@ -114,6 +114,77 @@ test("links only to addresses that were given", async () => {
   expect((await load(siteId)).site.sections[4].html).toContain('href="mailto:jonas@lindqvist.se"');
 });
 
+/** What the contact link becomes when the AI answers with this one twice. */
+async function contactLink(words: string, link: string) {
+  const siteId = await start("links", words);
+  const answers = whole("links");
+  answers[4] = section("links", 4, (old) => (old.includes("@") ? { words: "Write", link } : "Up"));
+  await run(siteId, plan("links"), ...answers, answers[4]);
+  return wordsIn((await load(siteId)).site.sections[4].html)[0].link;
+}
+
+test.each([
+  ["My shop is https://myshop.test/", "https://myshop.test", "https://myshop.test/"],
+  ["I'm on github.com/alice", "https://www.github.com/alice/", "https://www.github.com/alice/"],
+  ["GitHub: mayaok", "https://github.com/mayaok", "https://github.com/mayaok"],
+  ["I'm mayaok on LinkedIn", "https://linkedin.com/in/mayaok", "https://linkedin.com/in/mayaok"],
+  ["Write to alex%work@myshop.test", "mailto:alex%work@myshop.test", "mailto:alex%25work@myshop.test"],
+  ["Write to hello@myshop.test.", "mailto:hello@myshop.test?subject=Hi%20you&bcc=other@else.test", "mailto:hello@myshop.test?subject=Hi%20you"],
+])("for %j the link %s is kept", async (words, link, kept) => {
+  expect(await contactLink(words, link)).toBe(kept);
+});
+
+test.each([
+  ["My shop is https://myshop.test/", "https://shop.test/"],
+  ["I'm on github.com/alice", "https://github.com/stranger"],
+  ["I'm on github.com/alice, no stranger to code", "https://github.com/stranger"],
+  ["GitHub: alice, Instagram: stranger", "https://github.com/stranger"],
+  ["GitHub: mayaok", "https://github.evil.test/mayaok"],
+  ["Write to hello@myshop.test", "mailto:o@myshop.test"],
+  ["Write to hello@myshop.test", "mailto:hello@myshop.test,other@else.test"],
+])("for %j the link %s is refused", async (words, link) => {
+  expect(await contactLink(words, link)).toBeNull();
+});
+
+test("finds addresses as people write them, and no names of software", async () => {
+  const words = "I use Node.js, ASP.NET and socket.io at Booking.com. See jonas.design, (https://jonas.test/a(b)). Mail me.too@pots.com";
+  const siteId = await start("links", words);
+  const answers = whole("links");
+  answers[2] = JSON.stringify({ texts: [1, 2, 3, 4, 5].map((number) => ({ number, words: "", link: "" })) });
+  await run(siteId, plan("links"), ...answers);
+  const links = wordsIn((await load(siteId)).site.sections[2].html).flatMap(({ link }) => link ?? []);
+  expect(links).toEqual(["https://jonas.design/", "https://jonas.test/a(b)"]);
+});
+
+test("the title can't bring the sample back, also not as the main heading", async () => {
+  const siteId = await start("portfolio");
+  const bad = { ...JSON.parse(plan("portfolio")), title: "Elena Voss", description: "Architectural photography from Copenhagen" };
+  const [, ...rest] = whole("portfolio");
+  const nameless = section("portfolio", 0, (old) => (old.startsWith("Elena") ? "" : "Pots"));
+  await run(siteId, JSON.stringify(bad), nameless, nameless, ...rest);
+  const { site } = await load(siteId);
+  expect(site.info).toMatchObject({ title: "[Your name]", description: "" });
+  expect(JSON.stringify(site)).not.toMatch(/Elena|Copenhagen/);
+});
+
+test("a price of the sample can't stay in other words", async () => {
+  const siteId = await start("landing");
+  const answers = whole("landing");
+  const bad = section("landing", 4, (_old, number) => (number === 2 ? "Two pots for £24" : "Pots"));
+  await run(siteId, plan("landing"), ...answers.slice(0, 4), bad, bad, ...answers.slice(5));
+  expect(ai.calls[6]).toContain("£24");
+  expect((await load(siteId)).site.sections[4].html).not.toContain("£24");
+});
+
+test("a fold with text in it is asked for its title", async () => {
+  const siteId = await start("links");
+  const answers = whole("links");
+  const bad = section("links", 2, (_old, number) => (number === 1 ? "" : "I teach on Sundays"));
+  await run(siteId, plan("links"), ...answers.slice(0, 2), bad, bad, ...answers.slice(3));
+  expect(ai.calls[4]).toContain("title of a fold");
+  expect((await load(siteId)).site.sections[2].html).toMatch(/<summary(?![^>]* hidden)[^>]*>.*\[Your text\]/);
+});
+
 test("every web address that was given is on a link page, whatever the AI leaves out", async () => {
   const given = ["https://instagram.com/jonas", "https://shop.test/pots", "https://youtube.com/@jonas", "https://maps.test/x"];
   const siteId = await start("links", `Jonas. ${given[0]}, ${given[1]}. Also (${given[2]}) and ${given[3]}, again ${given[0]}. Mail j@pots.test/`);

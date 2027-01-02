@@ -317,7 +317,8 @@ export function renameFolds(html: string, rename: (name: string) => string): str
   const root = parse(html);
   for (const node of elements(root)) {
     const name = node.tagName === "details" && node.attrs.find((attr) => attr.name === "name");
-    if (name) name.value = rename(name.value);
+    // Folds with an empty name aren't a group.
+    if (name && name.value) name.value = rename(name.value);
   }
   return serialize(root);
 }

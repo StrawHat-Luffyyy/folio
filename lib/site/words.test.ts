@@ -51,6 +51,8 @@ test("a fold goes when there is nothing left to open, and a switch stays", () =>
   const fold = "<details><summary><span>More</span></summary><p>All of it</p></details>";
   expect(wordsIn(cleanHtml(fold).html).map((text) => text.fold)).toEqual(["opens", "in"]);
   expect(change(fold, undefined, { words: null })).toMatch(/^<details hidden="">/);
+  expect(change(fold, { words: null })).toMatch(/\[Your text\].*All of it/);
+  expect(change(fold, { words: null })).not.toContain("hidden");
   expect(change("<details><summary><span>A</span></summary></details>", { words: "B" })).not.toContain("hidden");
 });
 

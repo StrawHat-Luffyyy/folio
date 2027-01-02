@@ -54,9 +54,15 @@ export const askForPlan = (job: Job, prompt: string, template: TemplateId) =>
   });
 
 /** Gives the page the template's look and its own title, and the sections to come their ids. */
-export function applyPlan(site: Site, template: TemplateId, plan: Plan): { site: Site; brief: Brief } {
+export function applyPlan(site: Site, template: TemplateId, plan: Plan, prompt: string): { site: Site; brief: Brief } {
   const { site: design, direction } = templates[template];
-  const next = setPageInfo(setTheme(site, design.theme).site, plan).site;
+  const isOurs = (old: string, words: string) => leftover(old, words, templates[template], prompt) !== null;
+  const info = {
+    // It can become the main heading too.
+    title: isOurs(design.info.title, plan.title) ? "[Your name]" : plan.title,
+    description: isOurs(design.info.description, plan.description) ? "" : plan.description,
+  };
+  const next = setPageInfo(setTheme(site, design.theme).site, info).site;
   let trial = next;
   const sections = design.sections.map(({ name: old }, i) => {
     const name = plan.names[i] ?? old;
@@ -98,7 +104,7 @@ export async function fillSection(
 ): Promise<{ site: Site; model: string; isFallback: boolean }> {
   const design = templates[template];
   // Every address they gave gets its own place in a list of links, and one place stays open.
-  const addresses = webLinks(prompt);
+  const addresses = webLinks(prompt).slice(0, 12);
   const html = withLongerList(design.site.sections[index].html, addresses.length + 1);
   const texts = wordsIn(html);
   const places = new Map(listedLinks(html).flatMap((id, i) => (addresses[i] ? [[id, addresses[i]] as const] : [])));
@@ -165,10 +171,29 @@ function renamed(design: Template, site: Site): Map<string, string> {
 
 /** The web addresses that are written out in a request, each once. */
 function webLinks(prompt: string): string[] {
-  const typed = prompt.match(/(?:https?:\/\/|www\.)[^\s<>"']+|(?<![\w@.-])(?:[a-z\d-]+\.)+[a-z]{2,}\/[^\s<>"']+/gi) ?? [];
-  const links = typed.flatMap((text) => linkFromText(text.replace(/[.,;:!?)\]]+$/, "")) ?? []);
-  return [...new Set(links)].slice(0, 12);
+  const typed = prompt.match(/(?:https?:\/\/|www\.)[^\s<>"']+|(?<![\w@.-])(?:[a-z\d-]+\.)+[a-z]{2,}(?:\/[^\s<>"']+|(?![\w@-]|\.\w))/gi) ?? [];
+  const links = typed.flatMap((text) => {
+    const address = withoutEnd(text);
+    const isSure = /^https?:|^www\.|\/./i.test(address) || isBareAddress(address);
+    return (isSure && linkFromText(address)) || [];
+  });
+  return [...new Set(links)];
 }
+
+/** Without what ends the sentence or closes a bracket around it. Brackets of its own stay. */
+function withoutEnd(address: string): string {
+  const last = address.at(-1) ?? "";
+  const open = { ")": "(", "]": "[" }[last];
+  const isLoose = open !== undefined && address.split(last).length > address.split(open).length;
+  return /[.,;:!?]/.test(last) || isLoose ? withoutEnd(address.slice(0, -1)) : address;
+}
+
+const endings =
+  /\.(com|net|org|info|io|dev|app|ai|co|me|tv|cc|xyz|site|website|online|page|blog|shop|store|studio|design|art|photo|photos|photography|gallery|music|works|world|life|link|bio|agency|cafe|eu|uk|us|ca|au|nz|ie|in|de|at|ch|fr|es|pt|it|nl|be|dk|se|no|fi|is|pl|cz|br|mx|jp|kr|za)$/;
+/** Names of software that look like an address. */
+const software = /^((asp|vb|ado)\.net|socket\.io)$/;
+/** Something like jonas.design. Names such as Node.js and Booking.com aren't meant as links. */
+const isBareAddress = (text: string) => text === text.toLowerCase() && endings.test(text) && !software.test(text);
 
 /** An address as people read it, such as instagram.com/mira. */
 const shown = (address: string) => textFromLink(address).replace(/^https?:\/\/(www\.)?|\/$/g, "");
@@ -184,7 +209,7 @@ const soFar = (site: Site) =>
 const tidy = (words: string) => words.replace(/[^\S\n]+/g, " ").trim();
 const same = (a: string, b: string) => a.replace(/[*\s]+/g, " ").trim().toLowerCase() === b.replace(/[*\s]+/g, " ").trim().toLowerCase();
 const has = (text: string, fact: string) =>
-  new RegExp(`(?<![\\p{L}\\p{N}])${fact.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu").test(text);
+  new RegExp(`(?<![\\p{L}\\p{N}])${escaped(fact)}(?![\\p{L}\\p{N}])`, "iu").test(text);
 
 /** What a text still says about the sample, or null. The same fact can be true for this person too. */
 function leftover(old: string, words: string, { facts }: Template, prompt: string): string | null {
@@ -198,11 +223,16 @@ function leftover(old: string, words: string, { facts }: Template, prompt: strin
 }
 
 function problemsWith(texts: Words[], written: Texts, design: Template, prompt: string): string[] {
-  return texts.flatMap(({ tag, words: old, link: oldLink }, i) => {
-    const text = written.find(({ number }) => number === i + 1);
+  const textAt = (i: number) => written.find(({ number }) => number === i + 1);
+  return texts.flatMap(({ tag, words: old, link: oldLink, fold }, i) => {
+    const text = textAt(i);
     if (!text) return [`Text ${i + 1} is missing.`];
     const words = tidy(text.words);
-    if (!words) return tag === "h1" ? [`Text ${i + 1} is the page's main heading and can't be left out.`] : [];
+    if (!words) {
+      if (tag === "h1") return [`Text ${i + 1} is the page's main heading and can't be left out.`];
+      const opensText = fold === "opens" && texts[i + 1]?.fold === "in" && tidy(textAt(i + 1)?.words ?? "");
+      return opensText ? [`Text ${i + 1} is the title of a fold with text in it. Write both or leave out both.`] : [];
+    }
     const left = leftover(old, words, design, prompt);
     const problems = left ? [`Text ${i + 1} still has ${JSON.stringify(left)} from the sample.`] : [];
     if (/<\/?[a-z]/i.test(words)) problems.push(`Text ${i + 1} has HTML in it.`);
@@ -211,6 +241,35 @@ function problemsWith(texts: Words[], written: Texts, design: Template, prompt: 
     }
     return problems;
   });
+}
+
+/** Where the name that people write for themselves comes in an address, such as github.com/mira. */
+const profiles = new Map([
+  ...[
+    "github.com", "gitlab.com", "instagram.com", "x.com", "twitter.com", "tiktok.com", "youtube.com", "facebook.com", "threads.net",
+    "threads.com", "dribbble.com", "behance.net", "medium.com", "pinterest.com", "codepen.io", "soundcloud.com", "vimeo.com", "twitch.tv",
+  ].map((host) => [host, /^\/@?([^/]+)\/?$/] as const),
+  ["linkedin.com", /^\/in\/([^/]+)\/?$/],
+  ["etsy.com", /^\/shop\/([^/]+)\/?$/],
+]);
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** "GitHub: mayaok", "Instagram @mayaok" or "mayaok on GitHub", which people write as often as the whole address. */
+function hasProfile(said: string, site: string, name: string): boolean {
+  const [where, who] = [escaped(site), `@?${escaped(name)}(?![\\w-]|\\.\\w)`];
+  return new RegExp(
+    `(?<![\\w.@-])${where}(?:\\s*[^.,;:@\\n]{0,24}[:@]\\s*|\\s+(?:(?:is|as|name|username|handle)\\s+)?)${who}|(?<![\\w.-])${who}\\s+(?:on|at)\\s+${where}(?![\\w-]|\\.\\w)`,
+  ).test(said);
+}
+
+/** Percent signs in an address don't have to mean anything. */
+function decoded(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
 }
 
 /** The link if the request has its address. An invented one could reach a stranger. */
@@ -223,11 +282,21 @@ function givenLink(typed: string, prompt: string): string | null {
     const digits = url.pathname.replace(/\D/g, "");
     return digits.length > 5 && said.replace(/\D/g, "").includes(digits) ? link : null;
   }
-  if (url.protocol === "mailto:") return said.includes(decodeURIComponent(url.pathname).toLowerCase()) ? link : null;
-  const last = url.pathname.split("/").filter(Boolean).at(-1);
+  if (url.protocol === "mailto:") {
+    const address = decoded(url.pathname);
+    const given = said.match(/[^\s<>"(),;:/@]+@[^\s<>"'(),;:/?@]+/g) ?? [];
+    if (!given.some((text) => text.replace(/^['*_]+|[.!*_]+$/g, "") === address.toLowerCase())) return null;
+    // Of the rest only the subject stays. It could send a copy to someone else.
+    const subject = url.searchParams.get("subject");
+    return `mailto:${address.replace(/[%?#&]/g, encodeURIComponent)}${subject ? `?subject=${encodeURIComponent(subject)}` : ""}`;
+  }
+  if (webLinks(prompt).includes(link)) return link;
   const host = url.hostname.replace(/^www\./, "");
-  // People write "GitHub: mayaok" as often as the whole address.
-  return said.includes(host) ? link : last && has(said, last) && has(said, host.split(".")[0]) ? link : null;
+  const whole = `${host}${url.pathname}${url.search}${url.hash}`.replace(/\/$/, "").toLowerCase();
+  // All of it, and not as a part of a longer address.
+  if (new RegExp(`(?<![\\w@.-])(?:www\\.)?${escaped(whole)}/?(?![\\w@/?#=&%-]|\\.\\w)`).test(said)) return link;
+  const name = profiles.get(host)?.exec(url.pathname)?.[1];
+  return name && hasProfile(said, host.split(".")[0], decoded(name).toLowerCase()) ? link : null;
 }
 
 /** How much smaller large type has to be for these words to fit where the sample's did. */

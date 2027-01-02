@@ -1,4 +1,4 @@
-import type { Align } from "@/lib/site/edit";
+import { isSwitchClass, type Align } from "@/lib/site/edit";
 import { themeValues } from "@/lib/site/theme";
 import type { Site } from "@/lib/site/types";
 
@@ -19,6 +19,8 @@ export type Details = {
   sectionId: string;
   bold: boolean;
   italic: boolean;
+  /** The same without what was set by hand. */
+  designed: () => { bold: boolean; italic: boolean };
   /** Null when aligning it would change nothing, as for a button that is as wide as its text. */
   align: Align | null;
   /** The link it is, or sits in. */
@@ -47,6 +49,8 @@ export class PageView {
   /** The HTML each section was last made from. */
   private shown = new WeakMap<Element, string>();
   private finishText: (() => void) | null = null;
+  /** The text that is being edited. */
+  private edited: Element | null = null;
 
   constructor(readonly doc: Document) {}
 
@@ -115,7 +119,7 @@ export class PageView {
   private fill(section: Element, html: string) {
     const next = this.doc.createElement("template");
     next.innerHTML = html;
-    patchChildren(section, next.content);
+    patchChildren(section, next.content, this.edited);
     this.shown.set(section, html);
     // So texts and images can be reached with the Tab key. Links already can.
     for (const node of section.querySelectorAll<HTMLElement>("[data-id]:not(a)")) {
@@ -169,8 +173,14 @@ export class PageView {
     return {
       kind: selected.kind === "section" ? "section" : node.localName === "img" ? "image" : "text",
       sectionId: node.closest("main > section")!.id,
-      bold: Number(style.fontWeight) >= 600,
-      italic: style.fontStyle !== "normal",
+      ...slantAndWeight(style),
+      designed() {
+        const classes = node.className;
+        node.classList.remove(...[...node.classList].filter(isSwitchClass));
+        const designed = slantAndWeight(style);
+        node.className = classes;
+        return designed;
+      },
       align: hasRoomToAlign(node, style) ? (align ?? "left") : null,
       link: link && { id: link.dataset.id!, href: link.getAttribute("href") ?? "" },
     };
@@ -191,6 +201,7 @@ export class PageView {
     const finish = () => {
       if (this.finishText !== finish) return;
       this.finishText = null;
+      this.edited = null;
       stop.abort();
       const isUnchanged = node.innerHTML === before;
       if (!keepsLines) newlinesToBreaks(node);
@@ -206,6 +217,7 @@ export class PageView {
       if (!changed && this.site) this.show(this.site);
     };
     this.finishText = finish;
+    this.edited = node;
     // Someone using the keyboard carries on from the same text.
     const finishByKey = () => {
       finish();
@@ -260,7 +272,13 @@ export class PageView {
   }
 }
 
-function patchChildren(old: Element, next: Element | DocumentFragment) {
+const slantAndWeight = ({ fontWeight, fontStyle }: CSSStyleDeclaration) => ({
+  bold: Number(fontWeight) >= 600,
+  italic: fontStyle !== "normal",
+});
+
+/** What is typed in `edited` isn't saved yet, so its words stay. Its look can still change. */
+function patchChildren(old: Element, next: Element | DocumentFragment, edited: Element | null) {
   const now = [...old.childNodes];
   const then = [...next.childNodes];
   const sameShape =
@@ -279,12 +297,13 @@ function patchChildren(old: Element, next: Element | DocumentFragment) {
     for (const { name } of [...a.attributes]) {
       // `fill` looks after tabindex. Taking it away, even for a moment, drops focus.
       // And whether something is folded open is up to whoever is looking.
+      if (a === edited && name === "contenteditable") continue;
       if (name !== "tabindex" && !isFold(a, name) && !b.hasAttribute(name)) a.removeAttribute(name);
     }
     for (const { name, value } of b.attributes) {
       if (!isFold(a, name) && a.getAttribute(name) !== value) a.setAttribute(name, value);
     }
-    patchChildren(a, b);
+    if (a !== edited) patchChildren(a, b, edited);
   });
 }
 

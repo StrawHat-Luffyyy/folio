@@ -92,6 +92,15 @@ describe("sections", () => {
     );
   });
 
+  test("a copy keeps groups of folds apart, and ones without a name too", () => {
+    const html = ["gallery-1", "gallery-1", "gallery-2", "", ""].map((name) => `<details name="${name}"><summary>1</summary></details>`).join("");
+    const { site: page } = createSite({ sections: [{ name: "Photos", html }] });
+    const [a, b, c, ...rest] = duplicateSection(page, "photos").site.sections[1].html.matchAll(/<details[^>]*?(?: name="([^"]*)")?>/g);
+    expect(a[1]).toBe(b[1]);
+    expect(new Set([a[1], c[1], "gallery-1", "gallery-2"]).size).toBe(4);
+    expect(rest.map(([, name]) => name || "")).toEqual(["", ""]);
+  });
+
   test("moving can pass over hidden sections", () => {
     expect(ids(stepSection(partly, "intro", 1).site)).toEqual(["work", "intro", "contact"]);
     expect(ids(stepSection(partly, "intro", 1, true).site)).toEqual(["work", "contact", "intro"]);

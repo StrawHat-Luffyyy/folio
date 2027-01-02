@@ -125,10 +125,12 @@ export function withWords(
     else if (target === null) textNodes({ ...root, childNodes: [node] }).forEach((text) => gone.add(text));
   }
 
-  // A fold that opens to nothing is broken.
+  // A fold that opens to nothing is broken, and so is one with nothing to press.
   for (const node of texts) {
-    const fold = foldOf(node)?.fold;
-    if (fold && insideOf(fold).every((text) => gone.has(text))) gone.add(node);
+    const { fold, place } = foldOf(node) ?? {};
+    if (!fold) continue;
+    if (insideOf(fold).every((text) => gone.has(text))) gone.add(node);
+    else if (place === "opens") gone.delete(node);
   }
 
   for (const node of gone) {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/button";
 import { IconButton } from "@/components/editor/icon-button";
 import { useLeaveToBuild } from "@/components/template-choice";
-import { MAX_PROMPT, tooLong } from "@/lib/saved-prompt";
+import { MAX_PROMPT, notSaved, tooLong } from "@/lib/saved-prompt";
 import { templateList, type TemplateId } from "@/lib/site/templates/list";
 
 const widths = { desktop: 1280, phone: 390 };
@@ -25,7 +25,7 @@ export function TemplatePreview({ template, children }: { template: TemplateId; 
       box.current?.focus();
       return;
     }
-    leave({ prompt: text, template });
+    setProblem(leave({ prompt: text, template }) ? "" : notSaved);
   }
 
   return (
@@ -79,18 +79,18 @@ export function TemplatePreview({ template, children }: { template: TemplateId; 
 /** The page at the width of a desktop or a phone, made smaller to fit. On a phone it just fills the space. */
 function Frame({ src, name }: { src: string; name: string }) {
   const [device, setDevice] = useState<keyof typeof widths>("desktop");
-  const [space, setSpace] = useState({ width: 0, height: 0 });
+  const [space, setSpace] = useState({ width: 0, height: 0, isPhone: false });
   const stage = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const observer = new ResizeObserver(([{ contentRect }]) =>
-      setSpace({ width: contentRect.width, height: contentRect.height }),
+      // The same width as max-sm, which hides the buttons.
+      setSpace({ width: contentRect.width, height: contentRect.height, isPhone: window.matchMedia("(width < 40rem)").matches }),
     );
     observer.observe(stage.current!);
     return () => observer.disconnect();
   }, []);
 
-  const isSmall = space.width > 0 && space.width < 560;
-  const width = isSmall ? space.width : widths[device];
+  const width = space.isPhone ? space.width : widths[device];
   const scale = Math.min(1, space.width / width || 1);
   return (
     <div className="flex min-w-0 flex-col desk:min-h-0">

@@ -33,14 +33,14 @@ export const templates: Record<TemplateId, Template> = {
     site: whole(landing),
     direction:
       "Warm blocks of color, fat friendly headlines and a product drawn as a bag that changes when its other version is picked. It reads like a small shop talking: short, concrete and a little playful.",
-    facts: ["Daybreak", "Early Light", "Slow Sunday", "Bristol", "Colombia", "Ethiopia", "Milk chocolate", "Apricot"],
+    facts: ["Daybreak", "Early Light", "Slow Sunday", "Bristol", "Colombia", "Ethiopia", "Milk chocolate", "Apricot", "£12", "£14", "£24", "250g", "250 g"],
     room: { "Give the\nmorning\n*a minute.*": 9, "daybreak.": 9, "£12": 4, "£14": 4 },
   },
   links: {
     site: whole(links),
     direction:
       "One sheet of paper torn off a pad, with prints to flip through, a handful of links and a short journal entry. Personal and unhurried, as if written on the road.",
-    facts: ["Field Notes", "Mira", "Sen", "Skye", "Scotland", "35mm", "ISO 400", "First light", "Red rock road", "Beyond the pines"],
+    facts: ["Field Notes", "Mira", "Sen", "Skye", "Scotland", "35mm", "ISO 400", "First light", "Red rock road", "Beyond the pines", "06:12", "16:48", "11:40", "40mm"],
     room: { "Mira *Sen*": 8 },
   },
 };

@@ -27,13 +27,13 @@ const slice = (inside: string, { outer = "", inner = "", tear = "" } = {}) => `
 </div>`;
 
 const print = (src: string, alt: string, caption: string, look: string) => `
-        <figure class="absolute top-[3%] left-[11%] flex h-[91%] w-[72%] flex-col bg-[#fff] p-[2.4%] text-[#163b31] shadow-[0_4px_9px_#29140430,0_17px_35px_#331d0c20] transition duration-600 ${look}">
+        <figure class="absolute top-[3%] left-[11%] flex h-[91%] w-[72%] flex-col bg-[#fff] p-[2.4%] text-[#163b31] shadow-[0_4px_9px_#29140430,0_17px_35px_#331d0c20] transition-[rotate,opacity,visibility] duration-600 ${look}">
           <img src="/samples/${src}.webp" alt="${alt}" class="min-h-0 w-full flex-1 object-cover">
           <figcaption class="pt-[2.4%] text-center font-ibm-plex-mono text-[clamp(9px,1vw,12px)]">${caption}</figcaption>
         </figure>`;
-/** A print that isn't on top lies a little further round, and can't be clicked. */
+/** A print that isn't on top lies a little further round, and can't be clicked or read out. */
 const shown = (mark: string) =>
-  `-rotate-7 opacity-0 pointer-events-none group-has-[.${mark}[open]]/album:-rotate-4 group-has-[.${mark}[open]]/album:opacity-100 group-has-[.${mark}[open]]/album:pointer-events-auto`;
+  `invisible -rotate-7 opacity-0 pointer-events-none group-has-[.${mark}[open]]/album:visible group-has-[.${mark}[open]]/album:-rotate-4 group-has-[.${mark}[open]]/album:opacity-100 group-has-[.${mark}[open]]/album:pointer-events-auto`;
 
 const pick = (mark: string, number: string, title: string, look: string) => `
         <details name="prints" class="${mark} group/pick">
@@ -76,7 +76,7 @@ export const links = createSite({
       </div>
       <div role="group" aria-label="Choose a print" class="group/album mx-auto w-full max-w-[365px] md:max-w-none">
       <div class="relative isolate aspect-[1.5] md:aspect-[1.31]">
-        <img src="/samples/green-hills.webp" alt="" class="absolute top-[4%] left-[15%] h-[93%] w-[71%] rotate-10 border-[9px] border-[#fff] object-cover shadow-[0_4px_16px_#0002]">${print("boathouse", "A lakeside boathouse under mountain peaks", "First light · 06:12", "-rotate-4 group-has-[:is(.second,.third)[open]]/album:-rotate-7 group-has-[:is(.second,.third)[open]]/album:pointer-events-none group-has-[:is(.second,.third)[open]]/album:opacity-0")}${print("red-rock-road", "Road between red sandstone cliffs", "Red rock road · 16:48", shown("second"))}${print("mountain-pines", "Pines overlooking a mountain valley", "Beyond the pines · 11:40", shown("third"))}
+        <img src="/samples/green-hills.webp" alt="" class="absolute top-[4%] left-[15%] h-[93%] w-[71%] rotate-10 border-[9px] border-[#fff] object-cover shadow-[0_4px_16px_#0002]">${print("boathouse", "A lakeside boathouse under mountain peaks", "First light · 06:12", "-rotate-4 group-has-[:is(.second,.third)[open]]/album:invisible group-has-[:is(.second,.third)[open]]/album:-rotate-7 group-has-[:is(.second,.third)[open]]/album:pointer-events-none group-has-[:is(.second,.third)[open]]/album:opacity-0")}${print("red-rock-road", "Road between red sandstone cliffs", "Red rock road · 16:48", shown("second"))}${print("mountain-pines", "Pines overlooking a mountain valley", "Beyond the pines · 11:40", shown("third"))}
         <div aria-hidden="true" class="pointer-events-none absolute -top-[1%] left-[35%] h-[10%] w-[28%] rotate-4 bg-[#d6b77fbf] [clip-path:polygon(0_0,100%_0,97%_30%,100%_55%,97%_80%,100%_100%,0_100%,3%_65%,0_40%,3%_15%)]"></div>
       </div>
       <div class="mt-4 flex items-center justify-center gap-2.5 md:mt-2.5">
