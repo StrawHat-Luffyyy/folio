@@ -133,6 +133,6 @@ One session per step; 7 and 10 take two. A step is done when lint, types and the
     - **10b. Site views.** The counter and dashboard stats. *You'll see:* a visit through a tagged link counted under its source.
 11. **Billing.** Clerk plans, pricing page, limits, paywall, badge, stats limits and account settings. *You'll see:* the paywall on the 11th AI edit, then a test upgrade that unlocks 200 and removes the badge.
 12. **Flag, experiment and survey.** *You'll see:* the Free limit change from PostHog without a deploy, each model variant build a page, and the survey after a first build.
-13. **Deploy.** Security review, production settings and Vercel. Real customers need production keys for Clerk, PostHog and the database. Add a rate limit for `/s/view` in Vercel's firewall, so that nobody can send fake views in bulk. *You'll see:* the whole flow working on the live URL, with events marked `prod`.
+13. **Deploy.** Security review, production settings and Vercel. Real customers need production keys for Clerk, PostHog and the database. Add a rate limit for `/s/view` in Vercel's firewall, so that nobody can send fake views in bulk. Add a daily job that deletes images left over from deleted sites. Until then that is only tried again when their owner opens the dashboard. *You'll see:* the whole flow working on the live URL, with events marked `prod`.
 
 Don't put the app online before step 11. Until then, nothing limits AI spending.
