@@ -291,10 +291,12 @@ function givenLink(typed: string, prompt: string): string | null {
     return `mailto:${address.replace(/[%?#&]/g, encodeURIComponent)}${subject ? `?subject=${encodeURIComponent(subject)}` : ""}`;
   }
   if (webLinks(prompt).includes(link)) return link;
-  const host = url.hostname.replace(/^www\./, "");
+  // A name before the host can make a link look like it leads somewhere else.
+  if (url.username || url.password) return null;
+  const host = url.host.replace(/^www\./, "");
   const whole = `${host}${url.pathname}${url.search}${url.hash}`.replace(/\/$/, "").toLowerCase();
   // All of it, and not as a part of a longer address.
-  if (new RegExp(`(?<![\\w@.-])(?:www\\.)?${escaped(whole)}/?(?![\\w@/?#=&%-]|\\.\\w)`).test(said)) return link;
+  if (new RegExp(`(?<![\\w@.-])(?:www\\.)?${escaped(whole)}/?(?![\\w@/?#=&%-]|[.:]\\w)`).test(said)) return link;
   const name = profiles.get(host)?.exec(url.pathname)?.[1];
   return name && hasProfile(said, host.split(".")[0], decoded(name).toLowerCase()) ? link : null;
 }

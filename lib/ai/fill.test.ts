@@ -126,6 +126,7 @@ async function contactLink(words: string, link: string) {
 test.each([
   ["My shop is https://myshop.test/", "https://myshop.test", "https://myshop.test/"],
   ["I'm on github.com/alice", "https://www.github.com/alice/", "https://www.github.com/alice/"],
+  ["My shop is shop.test:444.", "https://shop.test:444", "https://shop.test:444/"],
   ["GitHub: mayaok", "https://github.com/mayaok", "https://github.com/mayaok"],
   ["I'm mayaok on LinkedIn", "https://linkedin.com/in/mayaok", "https://linkedin.com/in/mayaok"],
   ["Write to alex%work@myshop.test", "mailto:alex%work@myshop.test", "mailto:alex%25work@myshop.test"],
@@ -136,6 +137,10 @@ test.each([
 
 test.each([
   ["My shop is https://myshop.test/", "https://shop.test/"],
+  ["My shop is https://shop.test/", "https://shop.test:444/"],
+  ["My shop is https://shop.test:444/", "https://shop.test/"],
+  ["My shop is https://shop.test/", "https://bank.test@shop.test/"],
+  ["GitHub: mayaok", "https://github.com:444/mayaok"],
   ["I'm on github.com/alice", "https://github.com/stranger"],
   ["I'm on github.com/alice, no stranger to code", "https://github.com/stranger"],
   ["GitHub: alice, Instagram: stranger", "https://github.com/stranger"],
