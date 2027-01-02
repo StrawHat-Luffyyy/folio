@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'11b10ebe406085c2fa4b660cda9c0f65031b57ddae0e633ce8d1b6f85faa2bd7'>;
+  StorageHashBase<'1b8b58f95fafef03798bf7f451cda021f0575756082f8d5127ac436502266f28'>;
 export type ExecutionHash =
   ExecutionHashBase<'8cd738b783313ba4f9cf5ddfc29c00bbed718c2417650c7823e424589cda89ef'>;
 export type ProfileHash =
@@ -349,7 +349,11 @@ export namespace Models {
     draft: FieldOutputTypes['public']['Site']['draft'];
     id: FieldOutputTypes['public']['Site']['id'];
     lastSaveId: FieldOutputTypes['public']['Site']['lastSaveId'];
+    published: FieldOutputTypes['public']['Site']['published'];
+    publishedAt: FieldOutputTypes['public']['Site']['publishedAt'];
+    publishedRevision: FieldOutputTypes['public']['Site']['publishedRevision'];
     revision: FieldOutputTypes['public']['Site']['revision'];
+    slug: FieldOutputTypes['public']['Site']['slug'];
     updatedAt: FieldOutputTypes['public']['Site']['updatedAt'];
     userId: FieldOutputTypes['public']['Site']['userId'];
     versions: public_Version[];
@@ -545,6 +549,25 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly published: {
+                  readonly dataType: 'pg/json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly publishedAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly publishedRevision: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly revision: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
@@ -553,6 +576,12 @@ type ContractBase = Omit<
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
                   };
+                  readonly many: false;
+                };
+                readonly slug: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                   readonly many: false;
                 };
                 readonly updatedAt: {
@@ -571,7 +600,7 @@ type ContractBase = Omit<
                 };
               };
               primaryKey: { readonly columns: readonly ['id'] };
-              uniques: readonly [];
+              uniques: readonly [{ readonly columns: readonly ['slug'] }];
               indexes: readonly [
                 {
                   readonly name: 'Site_userId_updatedAt_idx_250a33c8';
@@ -769,9 +798,29 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly published: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly publishedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly publishedRevision: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly revision: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly slug: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly updatedAt: {
                 readonly nullable: false;
@@ -808,7 +857,11 @@ type ContractBase = Omit<
                 readonly draft: { readonly column: 'draft' };
                 readonly id: { readonly column: 'id' };
                 readonly lastSaveId: { readonly column: 'lastSaveId' };
+                readonly published: { readonly column: 'published' };
+                readonly publishedAt: { readonly column: 'publishedAt' };
+                readonly publishedRevision: { readonly column: 'publishedRevision' };
                 readonly revision: { readonly column: 'revision' };
+                readonly slug: { readonly column: 'slug' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
                 readonly userId: { readonly column: 'userId' };
               };

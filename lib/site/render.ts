@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { withoutHidden } from "./clean";
+import { counterScript } from "./counter";
 import { addedImageClasses } from "./edit";
 import { uploadsUrl } from "./image";
 import { compileStyles } from "./styles";
@@ -7,10 +8,22 @@ import { textClasses } from "./text";
 import { allFonts, fontFiles, type Font } from "./theme";
 import type { Section, Site } from "./types";
 
-/** Turns a site into a complete HTML page. It needs no JavaScript and has none. */
-export async function renderPage(site: Site): Promise<string> {
+/** Where a page is live, for what only visitors get. */
+export type Live = {
+  siteId: string;
+  /** Its full address. */
+  url: string;
+  /** The full address of the image that goes with a shared link. */
+  card: string;
+};
+
+/**
+ * Turns a site into a complete HTML page. It needs no JavaScript and has none, except that a live one
+ * counts its views.
+ */
+export async function renderPage(site: Site, live?: Live): Promise<string> {
   const sections = join(site.sections, withoutHidden);
-  return shell(site, sections, await compileStyles(site.theme, sections));
+  return shell(site, sections, await compileStyles(site.theme, sections), live);
 }
 
 /**
@@ -39,7 +52,7 @@ const join = (sections: Section[], prepare = (html: string) => html) =>
     .map(({ id, html }) => `<section id="${escape(id)}">${prepare(html)}</section>`)
     .join("\n");
 
-function shell(site: Site, sections: string, styles: string): string {
+function shell(site: Site, sections: string, styles: string, live?: Live): string {
   const css = styles
     // Browsers turn Windows line endings into plain ones before they check the hash.
     .replace(/\r\n?/g, "\n")
@@ -47,14 +60,16 @@ function shell(site: Site, sections: string, styles: string): string {
     .replaceAll("</", "<\\/");
 
   const { title, description } = site.info;
+  const script = live && counterScript(live.siteId);
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="${policy(css)}">
+<meta http-equiv="Content-Security-Policy" content="${policy(css, script)}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title)}</title>
 ${description && `<meta name="description" content="${escape(description)}">`}
+${live ? shareTags(site, live) : ""}
 ${fontFiles(site.theme)
   .map((file) => `<link rel="preload" href="${file}" as="font" type="font/woff2" crossorigin>`)
   .join("\n")}
@@ -64,18 +79,40 @@ ${fontFiles(site.theme)
 <main>
 ${sections}
 </main>
+${script ? `<script>${script}</script>` : ""}
 </body>
 </html>`;
 }
 
+/** What LinkedIn, chat apps and search engines read. */
+function shareTags({ info: { title, description } }: Site, { url, card }: Live): string {
+  const tags = {
+    "og:type": "website",
+    "og:url": url,
+    "og:title": title,
+    "og:description": description,
+    "og:image": card,
+    "og:image:width": "1200",
+    "og:image:height": "630",
+    "og:image:alt": title,
+  };
+  return [
+    `<link rel="canonical" href="${escape(url)}">`,
+    ...Object.entries(tags).map(([name, value]) => value && `<meta property="${name}" content="${escape(value)}">`),
+    `<meta name="twitter:card" content="summary_large_image">`,
+  ].join("\n");
+}
+
 /** The second lock. If something got past the filter, the browser still refuses to run or load it. */
-function policy(css: string): string {
-  const hash = createHash("sha256").update(css).digest("base64");
+function policy(css: string, script?: string): string {
+  const hash = (text: string) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
   return [
     "default-src 'none'",
     `img-src ${["'self'", uploadsUrl()].filter(Boolean).join(" ")}`,
     "font-src 'self'",
-    `style-src 'sha256-${hash}'`,
+    `style-src ${hash(css)}`,
+    // Only that exact script, and it can only reach us.
+    ...(script ? [`script-src ${hash(script)}`, "connect-src 'self'"] : []),
     "base-uri 'none'",
     "form-action 'none'",
   ].join("; ");

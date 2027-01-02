@@ -226,10 +226,41 @@
                   "kind": "scalar"
                 }
               },
+              "published": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "publishedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "publishedRevision": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "revision": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "slug": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
               },
@@ -285,8 +316,20 @@
                 "lastSaveId": {
                   "column": "lastSaveId"
                 },
+                "published": {
+                  "column": "published"
+                },
+                "publishedAt": {
+                  "column": "publishedAt"
+                },
+                "publishedRevision": {
+                  "column": "publishedRevision"
+                },
                 "revision": {
                   "column": "revision"
+                },
+                "slug": {
+                  "column": "slug"
                 },
                 "updatedAt": {
                   "column": "updatedAt"
@@ -538,6 +581,24 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "published": {
+                  "codecId": "pg/json@1",
+                  "dataType": "pg/json",
+                  "nullable": true
+                },
+                "publishedAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "publishedRevision": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": true
+                },
                 "revision": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
@@ -546,6 +607,11 @@
                     "value": 0
                   },
                   "nullable": false
+                },
+                "slug": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 },
                 "updatedAt": {
                   "codecId": "pg/timestamptz-date@1",
@@ -585,7 +651,13 @@
                   "id"
                 ]
               },
-              "uniques": []
+              "uniques": [
+                {
+                  "columns": [
+                    "slug"
+                  ]
+                }
+              ]
             },
             "Version": {
               "columns": {
@@ -639,7 +711,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "11b10ebe406085c2fa4b660cda9c0f65031b57ddae0e633ce8d1b6f85faa2bd7"
+    "storageHash": "1b8b58f95fafef03798bf7f451cda021f0575756082f8d5127ac436502266f28"
   },
   "execution": {
     "executionHash": "8cd738b783313ba4f9cf5ddfc29c00bbed718c2417650c7823e424589cda89ef",

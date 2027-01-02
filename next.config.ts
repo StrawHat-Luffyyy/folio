@@ -10,9 +10,17 @@ function blobHost(): string {
   return id ? `${id.toLowerCase()}.public.blob.vercel-storage.com` : "";
 }
 
+/** Where the app is, for links that have to work outside it. */
+function appUrl(): string {
+  const { VERCEL_ENV, VERCEL_URL, VERCEL_PROJECT_PRODUCTION_URL, PORT } = process.env;
+  const host = VERCEL_ENV === "production" ? VERCEL_PROJECT_PRODUCTION_URL : VERCEL_URL;
+  return host ? `https://${host}` : `http://localhost:${PORT || 3000}`;
+}
+
 const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_BLOB_HOST: blobHost(),
+    NEXT_PUBLIC_APP_URL: appUrl(),
     // Labels every analytics event. Preview deployments count as dev.
     NEXT_PUBLIC_APP_ENV:
       process.env.VERCEL_ENV === "production" ? "prod" : "dev",

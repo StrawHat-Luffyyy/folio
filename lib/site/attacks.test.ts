@@ -1,9 +1,12 @@
+import { createHash } from "node:crypto";
 import { defaultTreeAdapter as tree, parse, type DefaultTreeAdapterTypes as Dom } from "parse5";
 import { compile } from "tailwindcss";
 import { describe, expect, test, vi } from "vitest";
 import { createSite, insertSection, replaceSection, restoreSite, updateElement } from "./change";
 import { cleanHtml, isOwnImage, isSafeClass, safeLink } from "./clean";
+import { counterScript } from "./counter";
 import { renderPage } from "./render";
+import { samplePortfolio } from "./sample";
 import type { Site } from "./types";
 
 /** Every one of these tries to run code, load something from elsewhere or take the page over. */
@@ -336,4 +339,32 @@ describe("safe content stays", () => {
     expect(isOwnImage(`https:///sites/${id}/${id}.webp`)).toBe(false);
     vi.unstubAllEnvs();
   });
+});
+
+test("a live page has the counter and nothing else that runs, whatever its title is", async () => {
+  const evil = `"><script>alert(1)</script><meta http-equiv="refresh" content="0;url=//evil.test">`;
+  const site = createSite({ ...samplePortfolio, info: { title: `${evil}'`, description: evil } }).site;
+  const live = {
+    siteId: "11111111-1111-4111-8111-111111111111",
+    url: "https://folio.test/s/maya",
+    card: "https://folio.test/s/maya/card.png?v=1",
+  };
+  const document = parse(await renderPage(site, live));
+  const nodes = [...walk(document)];
+  const scripts = nodes.filter(({ tagName }) => tagName === "script");
+  expect(scripts).toHaveLength(1);
+  const code = (scripts[0].childNodes[0] as Dom.TextNode).value;
+  expect(code).toBe(counterScript(live.siteId));
+  const metas = nodes.filter(({ tagName }) => tagName === "meta").map(({ attrs }) => attrs);
+  const named = (name: string) =>
+    metas.find((attrs) => attrs.some(({ value }) => value === name))?.find((attr) => attr.name === "content")?.value;
+  expect(metas.filter((attrs) => attrs.some(({ name }) => name === "http-equiv"))).toHaveLength(1);
+  expect(named("og:title")).toBe(site.info.title);
+  expect(named("og:description")).toBe(site.info.description);
+  const hash = createHash("sha256").update(code).digest("base64");
+  expect(named("Content-Security-Policy")).toContain(`script-src 'sha256-${hash}';`);
+});
+
+test("the counter takes only an id", () => {
+  expect(() => counterScript(`";alert(1);"`)).toThrow();
 });

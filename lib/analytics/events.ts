@@ -51,9 +51,10 @@ export type AnalyticsEvents = {
     change_count: number;
     model: string;
   };
-  /** Sent by our server to the separate site-views project, never to the app's project. */
+  /** A visitor opened a published site. Only views.ts sends it, without a person. Leave it out of charts of all events. */
   site_viewed: {
     site_id: string;
+    /** The host only. */
     referrer: string | null;
     utm_source: string | null;
   };
@@ -73,7 +74,7 @@ export type AnalyticsEvents = {
   };
 };
 
-/** Events that belong to the app's own PostHog project. */
+/** What `track` and `trackServer` send: events of our own users. */
 export type AppEvent = Exclude<keyof AnalyticsEvents, "site_viewed">;
 
 /** Each call to a model. Its properties are PostHog's own, filled in by `traceGeneration`. */

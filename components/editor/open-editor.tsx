@@ -4,11 +4,16 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { History } from "@/lib/site/autosave";
 import type { Build } from "@/lib/site/build";
+import type { Publication } from "@/lib/site/store";
 import { Editor } from "./editor";
 import { EditorLoading } from "./editor-loading";
 import { savedRevision, saveStatus, subscribe, unsavedSite } from "./open-sites";
 
 type Page = { siteId: string; revision: number; history: History; canvas: string; build: Build | null; isRunning: boolean };
+type Props = Page & {
+  /** Always the newest, because publishing and the site's settings change it while the editor is open. */
+  publication: Publication;
+};
 
 /** What the editor starts from: edits that were left unsaved here, or else the saved page. */
 function startFrom(page: Page, count: number) {
@@ -30,7 +35,7 @@ function startFrom(page: Page, count: number) {
  * Opens the editor on the newest copy of a site. The page around it can be older than what this tab
  * has saved since, and starting from that would look like a conflict.
  */
-export function OpenEditor(page: Page) {
+export function OpenEditor({ publication, ...page }: Props) {
   const { siteId, revision, history } = page;
   const router = useRouter();
   const saved = useSyncExternalStore(subscribe, () => savedRevision(siteId), () => -1);
@@ -53,5 +58,5 @@ export function OpenEditor(page: Page) {
     if (needsRefresh) router.refresh();
   }, [needsRefresh, router]);
 
-  return shown ? <Editor key={shown.count} {...shown.props} /> : <EditorLoading />;
+  return shown ? <Editor key={shown.count} {...shown.props} publication={publication} /> : <EditorLoading />;
 }

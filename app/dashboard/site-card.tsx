@@ -1,8 +1,25 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { Icon } from "@/components/icons";
+import { STATS_DAYS, type Views } from "@/lib/analytics/stats";
+import { sitePath } from "@/lib/site/slug";
 import type { SiteSummary } from "@/lib/site/store";
 import { timeAgo } from "@/lib/time-ago";
 
-export function SiteCard({ site: { id, title, revision, updatedAt }, now }: { site: SiteSummary; now: Date }) {
+// Above the link that covers the card.
+const onTop = "relative z-10 inline-flex min-h-11 items-center transition-colors hover:text-fg desk:min-h-8";
+
+export function SiteCard({
+  site: { id, title, revision, updatedAt, slug, publishedRevision },
+  now,
+  views,
+}: {
+  site: SiteSummary;
+  now: Date;
+  views: Promise<Views | null>;
+}) {
+  const isLive = slug !== null && publishedRevision !== null;
+  const status = !isLive ? "Draft" : publishedRevision === revision ? "Live" : "Unpublished changes";
   return (
     // The title and the page are the user's own words, so PostHog doesn't get them.
     <li className="ph-no-capture group relative min-w-0">
@@ -29,8 +46,36 @@ export function SiteCard({ site: { id, title, revision, updatedAt }, now }: { si
         </Link>
       </h2>
       <p className="mt-0.5 text-sm text-muted">
-        Draft · Edited <time dateTime={updatedAt.toISOString()}>{timeAgo(updatedAt, now)}</time>
+        {status} · Edited <time dateTime={updatedAt.toISOString()}>{timeAgo(updatedAt, now)}</time>
+      </p>
+      {isLive && (
+        <p className="mt-0.5 min-h-5 text-sm text-muted">
+          <Suspense fallback="Loading views…">
+            <CardViews siteId={id} views={views} />
+          </Suspense>
+        </p>
+      )}
+      <p className="mt-1 flex flex-wrap gap-x-5 text-sm text-soft">
+        {isLive && (
+          <a href={sitePath(slug)} target="_blank" className={`${onTop} gap-1.5`}>
+            Open site
+            <Icon name="arrow" className="size-3.5 -rotate-45" />
+          </a>
+        )}
+        <Link href={`/dashboard/${id}`} className={onTop}>
+          Settings
+        </Link>
       </p>
     </li>
   );
+}
+
+async function CardViews({ siteId, views }: { siteId: string; views: Promise<Views | null> }) {
+  const all = await views;
+  if (!all) return "Views are unavailable right now";
+  const site = all[siteId];
+  if (!site) return `No views in the last ${STATS_DAYS} days`;
+  const { total, sources } = site;
+  const top = sources[0].name === "Direct" ? "Most came directly" : `Most from ${sources[0].name}`;
+  return `${total.toLocaleString("en")} ${total === 1 ? "view" : "views"} in ${STATS_DAYS} days · ${top}`;
 }

@@ -19,6 +19,14 @@ model Site {
   lastSaveId String?
   /// How far the AI build is, as `Build` in lib/site/build.ts. Null for a site that wasn't built by AI.
   build      Json?
+  /// Its address at /s/. Kept while the site isn't live, so that nobody else can take it.
+  slug       String?   @unique
+  /// The copy that visitors see, as it was when it was last published. Null when the site isn't live.
+  published  Json?
+  /// The revision that copy was made from.
+  publishedRevision Int?
+  /// The last publish. It stays after unpublishing, which is how we know a first publish.
+  publishedAt DateTime?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @default(now())
   versions   Version[]
