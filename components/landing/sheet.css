@@ -170,6 +170,42 @@
   opacity: 0.6;
 }
 
+/*
+ * The hero fits the first screen. Its headline and sheet follow the window's height as well as its
+ * width, since most laptops and desktops are wide and short.
+ */
+@media (width >= 56.25rem) {
+  .hero {
+    --text-display: clamp(2.75rem, min(7.4vw, 11svh), 6.75rem);
+    --line: calc(var(--text-display) * 0.96);
+  }
+  .hero-sheet {
+    --share: 49%;
+    --past: 0%;
+    /* The header, the headline and the gaps around it. */
+    --above: calc(9.5rem + var(--line) * 2);
+    position: absolute;
+    top: -0.5rem;
+    right: calc(var(--past) * -1);
+    /* Tilted, the sheet is 0.82 times as tall as it is wide. */
+    width: min(var(--share), max(22rem, (100svh - var(--above) - 1.5rem) / 0.82));
+  }
+}
+@media (width >= 88rem) {
+  .hero-sheet {
+    --share: 57%;
+    --past: 4%;
+  }
+}
+/* On a short screen it moves up, into the room beside the headline's second line. */
+@media (width >= 80rem) and (height <= 52rem) {
+  .hero-sheet {
+    --share: min(57%, 100% + var(--past) - var(--text-display) * 7.7);
+    --above: calc(9.5rem + var(--line));
+    top: calc(-0.5rem - var(--line));
+  }
+}
+
 .stage {
   perspective: 90rem;
 }

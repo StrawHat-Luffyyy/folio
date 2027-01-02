@@ -67,7 +67,7 @@ export function HeroStudio({ children }: { children: ReactNode }) {
 
       <div
         ref={stageRef}
-        className="relative desk:absolute desk:-top-2 desk:right-0 desk:w-[49%] min-[88rem]:-right-[4%] min-[88rem]:w-[57%]"
+        className="hero-sheet relative"
       >
         <p className="sr-only">Sample site: {site.description}.</p>
         <div className="stage sheet-box" data-still={!touring || !onScreen}>
