@@ -12,7 +12,7 @@ import type { AddressInfo, LookupFunction } from "node:net";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { database } from "@/lib/db";
-import { ADDRESS_TYPE, imageAddress, imageProblems, isUpload, MAX_UPLOAD, type UploadAnswer } from "@/lib/site/image";
+import { ADDRESS_TYPE, imageAddress, imageProblems, isUpload, MAX_UPLOAD, uploadAnswer, type UploadAnswer } from "@/lib/site/image";
 import { isPublicAddress } from "@/lib/site/image-download";
 import { samplePortfolio } from "@/lib/site/sample";
 import { createSite } from "@/lib/site/store";
@@ -95,7 +95,7 @@ const send = (address: string, signal?: AbortSignal) =>
   POST(new Request("http://localhost", { method: "POST", body: address, headers: { "Content-Type": ADDRESS_TYPE }, signal }), {
     params: Promise.resolve({ siteId }),
   });
-const get = async (address: string): Promise<UploadAnswer> => (await send(address)).json();
+const get = async (address: string): Promise<UploadAnswer> => uploadAnswer.parse(await (await send(address)).json());
 const problem = (text: string) => ({ status: "problem", problem: text });
 const entries = () => database().orm.public.Image.select("id").where({ siteId }).all();
 
@@ -109,7 +109,8 @@ describe("a good address", () => {
   test("its image is copied to our store, and the page never points at the other host", async () => {
     const answer = await get("https://photos.test/me.png?size=large");
     expect(answer).toMatchObject({ status: "uploaded", width: 60, height: 40 });
-    const { src } = answer as { src: string };
+    if (answer.status !== "uploaded") throw new Error("Expected image upload to succeed");
+    const { src } = answer;
     expect(isUpload(src)).toBe(true);
     expect(src).not.toContain("photos.test");
     expect(web.asked).toEqual(["photos.test/me.png?size=large"]);
