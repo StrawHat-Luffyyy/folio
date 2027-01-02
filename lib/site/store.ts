@@ -190,8 +190,22 @@ export async function saveBuild(
 
 type AiRequest = { id: string; userId: string; siteId: string; kind: "build" | "edit" };
 
-/** Longer than one section can take, with its retries. After this a request has died. */
-const STALE_AFTER = 10 * 60_000;
+/** The host ends every request after five minutes, so one this old has died. */
+const STALE_AFTER = 6 * 60_000;
+const isStale = () => new Date(Date.now() - STALE_AFTER);
+
+/**
+ * Whether a build of this site can still save. Ask this before loading the site: after a no, what is
+ * loaded is the last of it.
+ */
+export async function isBuilding(userId: string, siteId: string): Promise<boolean> {
+  const running = await database()
+    .orm.public.AiUsage.select("id")
+    .where({ userId, siteId, kind: "build", status: "reserved" })
+    .where((request) => request.updatedAt.gte(isStale()))
+    .first();
+  return running !== null;
+}
 
 /**
  * Reserves an AI request before a model is called. One that failed can be taken up again. False if
@@ -203,10 +217,9 @@ export async function reserveRequest({ id, userId, siteId, kind }: AiRequest): P
   const mine = { id, userId, siteId, kind };
   const again = { status: "reserved", updatedAt: now };
   if (await AiUsage.where({ ...mine, status: "failed" }).updateAndCount(again)) return true;
-  const isStale = new Date(now.getTime() - STALE_AFTER);
   if (
     await AiUsage.where({ ...mine, status: "reserved" })
-      .where((request) => request.updatedAt.lt(isStale))
+      .where((request) => request.updatedAt.lt(isStale()))
       .updateAndCount(again)
   ) {
     return true;

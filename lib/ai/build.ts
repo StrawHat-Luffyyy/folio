@@ -2,7 +2,7 @@ import "server-only";
 import { reportServerError, sendServer } from "@/lib/analytics/server";
 import { isFinished, type Build, type BuildEvent } from "@/lib/site/build";
 import { canvasCss } from "@/lib/site/render";
-import { finishRequest, reserveRequest, saveBuild, type SavedSite } from "@/lib/site/store";
+import { finishRequest, getSite, reserveRequest, saveBuild, type SavedSite } from "@/lib/site/store";
 import { SiteError, type Site } from "@/lib/site/types";
 import { applyBrief, askForBrief } from "./brief";
 import { AiError, timeLimit } from "./generate";
@@ -27,31 +27,40 @@ export async function* runBuild({
   saved: SavedSite & { build: Build };
   signal: AbortSignal;
 }): AsyncGenerator<BuildEvent> {
-  let { site, revision, build } = saved;
-  // The editor may have missed the last step, when its connection was lost.
-  const resumed = async (): Promise<BuildEvent> => {
-    const { past } = saved;
-    return { type: "resumed", build, site, revision, past, css: await canvasCss(site, past) };
-  };
-  if (isFinished(build)) {
-    yield await resumed();
-    yield { type: "done" };
-    return;
+  let { site, revision, build, past } = saved;
+  async function reload() {
+    const now = await getSite(userId, siteId);
+    if (!now?.build) throw new SiteError("This site is gone.");
+    ({ site, revision, past } = now);
+    build = now.build;
   }
+  // The editor may have missed the last step, when its connection was lost.
+  const resumed = async (): Promise<BuildEvent> => ({
+    type: "resumed", build, site, revision, past, css: await canvasCss(site, past),
+  });
   const { requestId } = build;
-  if (!(await reserveRequest({ id: requestId, userId, siteId, kind: "build" }))) {
-    yield {
-      type: "failed",
-      message: "This site is already being built, maybe in another tab. Reload in a minute to see it.",
-    };
+  const isReserved =
+    !isFinished(build) && (await reserveRequest({ id: requestId, userId, siteId, kind: "build" }));
+  if (!isReserved) {
+    // The last try may have finished the page just now.
+    if (!isFinished(build)) await reload();
+    if (isFinished(build)) {
+      yield await resumed();
+      yield { type: "done" };
+    } else {
+      yield {
+        type: "failed",
+        message: "This site is still being built, maybe in another tab. Reload in a minute to see it.",
+        isBehind: true,
+      };
+    }
     return;
   }
 
   const limit = timeLimit(signal, LIMIT);
   const job = { userId, siteId, requestId, signal: limit.signal };
   const before = { ms: build.activeMs, at: performance.now() };
-  // Hand edits came before this, so Undo has to be able to go back to them.
-  let step = saved.past.length > 0 ? site : undefined;
+  let step: Site | undefined;
 
   async function save(next: Site, progress: Partial<Build>): Promise<BuildEvent> {
     const activeMs = Math.round(before.ms + performance.now() - before.at);
@@ -64,10 +73,15 @@ export async function* runBuild({
     site = next;
     revision = savedAs;
     step = undefined;
-    return { type: "saved", build, site, revision, css: await canvasCss(site, saved.past) };
+    return { type: "saved", build, site, revision, css: await canvasCss(site, past) };
   }
 
   try {
+    // Only now can't the last try save any more. It may have since this request came in.
+    await reload();
+    before.ms = build.activeMs;
+    // Hand edits came before this, so Undo has to be able to go back to them.
+    step = past.length > 0 ? site : undefined;
     if (build.brief) yield await resumed();
     else {
       const { output } = await askForBrief(job, build.prompt);

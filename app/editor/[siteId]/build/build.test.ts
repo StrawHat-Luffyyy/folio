@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { runBuild } from "@/lib/ai/build";
 import { database } from "@/lib/db";
 import { buildEvent, type BuildEvent } from "@/lib/site/build";
 import { deleteSection, setTheme } from "@/lib/site/change";
 import { samplePortfolio } from "@/lib/site/sample";
-import { createBuild, createSite, getSite, reserveRequest, saveSite } from "@/lib/site/store";
+import { createBuild, createSite, getSite, isBuilding, reserveRequest, saveBuild, saveSite, finishRequest } from "@/lib/site/store";
 import { ai, refusal, type Answer } from "@/test/ai";
 import { POST } from "./route";
 
@@ -213,8 +214,45 @@ describe("when something goes wrong", () => {
     const reservation = { id: requestId, userId: maya, siteId, kind: "build" } as const;
     const both = await Promise.all([reserveRequest(reservation), reserveRequest(reservation)]);
     expect(both.toSorted()).toEqual([false, true]);
-    expect(kinds(await build())).toEqual(["failed"]);
+    expect(await build()).toMatchObject([{ type: "failed", isBehind: true }]);
     expect(ai.calls).toHaveLength(0);
+  });
+
+  test("a page can tell that its build may still save, until it stopped or died", async () => {
+    const { requestId } = (await load()).build!;
+    expect(await isBuilding(maya, siteId)).toBe(false);
+    await reserveRequest({ id: requestId, userId: maya, siteId, kind: "build" });
+    expect(await isBuilding(maya, siteId)).toBe(true);
+    expect(await isBuilding("user_sam", siteId)).toBe(false);
+    await finishRequest(maya, requestId, "failed");
+    expect(await isBuilding(maya, siteId)).toBe(false);
+
+    await reserveRequest({ id: requestId, userId: maya, siteId, kind: "build" });
+    const updatedAt = new Date(Date.now() - 7 * 60_000);
+    await database().orm.public.AiUsage.where({ id: requestId }).updateAndCount({ updatedAt });
+    expect(await isBuilding(maya, siteId)).toBe(false);
+    await build(brief(), ...sections);
+    expect(await isBuilding(maya, siteId)).toBe(false);
+  });
+
+  test.each([["one more section", 2], ["the last one", 4]])("carries on from %s the last try saved while this one came in", async (_what, done) => {
+    await build(brief(), sections[0], refusal(400));
+    const early = await load();
+    const finished = [...early.site.sections];
+    for (const name of names.slice(1, done)) finished.push({ id: name.toLowerCase(), name, hidden: false, html: html(name) });
+    const signal = new AbortController().signal;
+    const events = runBuild({ userId: maya, siteId, saved: { ...early, build: early.build! }, signal });
+    await reserveRequest({ id: early.build!.requestId, userId: maya, siteId, kind: "build" });
+    await saveBuild(maya, siteId, { revision: early.revision, site: { ...early.site, sections: finished }, build: { ...early.build!, done } });
+    await finishRequest(maya, early.build!.requestId, "failed");
+
+    ai.answer(...sections.slice(done));
+    const seen: BuildEvent[] = [];
+    for await (const event of events) seen.push(event);
+    expect(seen[0]).toMatchObject({ type: "resumed", revision: early.revision + 1, build: { done } });
+    expect(seen.at(-1)).toEqual({ type: "done" });
+    expect((await load()).site.sections).toHaveLength(4);
+    expect(await usage()).toMatchObject([{ status: "completed" }]);
   });
 
   test("a request that died can be taken up again", async () => {

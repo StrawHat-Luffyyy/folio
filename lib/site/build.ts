@@ -86,6 +86,7 @@ export const buildEvent = z.discriminatedUnion("type", [
   /** One more step is saved. */
   page.extend({ type: z.literal("saved") }),
   z.object({ type: z.literal("done") }),
-  z.object({ type: z.literal("failed"), message: z.string() }),
+  /** `isBehind` if another build of this site is still saving. */
+  z.object({ type: z.literal("failed"), message: z.string(), isBehind: z.boolean().optional() }),
 ]);
 export type BuildEvent = z.infer<typeof buildEvent>;

@@ -8,7 +8,7 @@ import { Editor } from "./editor";
 import { EditorLoading } from "./editor-loading";
 import { savedRevision, saveStatus, subscribe, unsavedSite } from "./open-sites";
 
-type Page = { siteId: string; revision: number; history: History; canvas: string; build: Build | null };
+type Page = { siteId: string; revision: number; history: History; canvas: string; build: Build | null; isRunning: boolean };
 
 /** What the editor starts from: edits that were left unsaved here, or else the saved page. */
 function startFrom(page: Page, count: number) {

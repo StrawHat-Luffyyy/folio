@@ -74,6 +74,7 @@ export function Editor({
   canvas,
   styles: firstStyles,
   build,
+  isRunning,
   unsaved,
 }: {
   siteId: string;
@@ -87,6 +88,8 @@ export function Editor({
   styles?: string;
   /** How far the AI build is, if the AI made this site. */
   build: Build | null;
+  /** That build can still save, such as when the page was reloaded while it ran. */
+  isRunning: boolean;
   /** Carries on with this one's edits, which `history` has too. */
   unsaved?: Autosave;
 }) {
@@ -119,7 +122,7 @@ export function Editor({
     keepStyles(siteId, css);
   }
 
-  const { state: building, carryOn } = useBuild(siteId, build, {
+  const { state: building, carryOn } = useBuild(siteId, build, isRunning, {
     prepare: () => saving.autosave.settle(),
     onResumed({ site, revision, past, css }) {
       const history = { site, past };

@@ -4,7 +4,7 @@ import { io } from "next/cache";
 import { notFound } from "next/navigation";
 import { OpenEditor } from "@/components/editor/open-editor";
 import { renderCanvas } from "@/lib/site/render";
-import { getSite } from "@/lib/site/store";
+import { getSite, isBuilding } from "@/lib/site/store";
 
 export const metadata: Metadata = { title: "Editor" };
 
@@ -14,6 +14,8 @@ export default async function EditorPage({ params }: PageProps<"/editor/[siteId]
   const { siteId } = await params;
   // Prisma makes a random id for each query, which Next refuses while it prefetches the page.
   await io();
+  // First this. The other way round, a build could save its last section in between.
+  const isRunning = await isBuilding(userId, siteId);
   const saved = await getSite(userId, siteId);
   if (!saved) notFound();
   const { site, revision, past, build } = saved;
@@ -23,6 +25,7 @@ export default async function EditorPage({ params }: PageProps<"/editor/[siteId]
       revision={revision}
       history={{ site, past }}
       build={build}
+      isRunning={isRunning}
       canvas={await renderCanvas(site, past)}
     />
   );

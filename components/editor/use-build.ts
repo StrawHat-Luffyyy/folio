@@ -10,7 +10,7 @@ export type BuildState = {
   status: "building" | "failed" | "done";
   /** Why it stopped. */
   message?: string;
-  /** The connection was lost, so the server may have saved more than this page shows. */
+  /** The server may have saved more than this page shows, or still does. */
   isBehind?: boolean;
 };
 
@@ -18,6 +18,7 @@ export type BuildState = {
 export const isLocked = (state: BuildState | null) => state?.status === "building" || state?.isBehind === true;
 
 const lost = "The connection was lost. What was finished is saved. Carry on from there, or reload the page to edit it.";
+const running = "This page is still being built, maybe in another tab. Reload in a moment to see it.";
 
 /**
  * Runs the site's build and passes on each step. A new one starts by itself. One that stopped
@@ -26,6 +27,7 @@ const lost = "The connection was lost. What was finished is saved. Carry on from
 export function useBuild(
   siteId: string,
   saved: Build | null,
+  isRunning: boolean,
   { prepare, onResumed, onSaved, onEnd }: {
     /** Saves hand edits first. False if that didn't work. */
     prepare: () => Promise<boolean>;
@@ -40,7 +42,8 @@ export function useBuild(
     saved && {
       build: saved,
       status: isFinished(saved) ? "done" : saved.brief ? "failed" : "building",
-      message: saved.brief && !isFinished(saved) ? "This page isn’t finished yet." : undefined,
+      message: !saved.brief || isFinished(saved) ? undefined : isRunning ? running : "This page isn’t finished yet.",
+      isBehind: isRunning && !isFinished(saved),
     },
   );
 
@@ -53,14 +56,11 @@ export function useBuild(
   useEffect(() => {
     if (runs === 0) return;
     const stop = new AbortController();
-    const fail = (message: string) => {
-      setState((now) => now && { ...now, status: "failed", message });
+    const fail = (message: string, isBehind?: boolean) => {
+      setState((now) => now && { ...now, status: "failed", message, isBehind: isBehind || now.isBehind });
       end();
     };
-    const lose = () => {
-      fail(lost);
-      setState((now) => now && { ...now, isBehind: true });
-    };
+    const lose = () => fail(lost, true);
 
     async function run() {
       if (!(await getReady())) return fail("Your last edits aren’t saved yet, so the build can’t go on.");
@@ -71,7 +71,7 @@ export function useBuild(
       let isFirst = true;
       for await (const event of readLines(response.body)) {
         if (stop.signal.aborted) return;
-        if (event.type === "failed") return fail(event.message);
+        if (event.type === "failed") return fail(event.message, event.isBehind);
         if (event.type === "done") {
           setState((now) => now && { ...now, status: "done", message: undefined });
           end();
