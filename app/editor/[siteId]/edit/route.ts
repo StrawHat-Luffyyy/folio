@@ -57,6 +57,6 @@ export async function POST(request: Request, { params }: RouteContext<"/editor/[
       problem: isExpected ? error.message : "Something went wrong. Try again in a moment.",
     });
   } finally {
-    await Promise.all([finishRequest(userId, requestId, outcome), tracesSent()]);
+    await Promise.all([finishRequest(userId, requestId, outcome), tracesSent(requestId)]);
   }
 }

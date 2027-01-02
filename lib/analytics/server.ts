@@ -85,8 +85,8 @@ export type Generation = {
   status?: number;
 };
 
-/** Traces on their way to PostHog. */
-const sending = new Set<Promise<void>>();
+/** Traces on their way to PostHog, with the id of their build or edit. */
+const sending = new Map<Promise<void>, string>();
 
 /**
  * Traces one call to a model in PostHog's LLM analytics. It has no field for what was asked or
@@ -95,11 +95,16 @@ const sending = new Set<Promise<void>>();
  */
 export function traceGeneration(call: Generation) {
   const trace = sendTrace(call).finally(() => sending.delete(trace));
-  sending.add(trace);
+  sending.set(trace, call.traceId);
 }
 
-/** A serverless function can freeze after its response, and what wasn't sent by then is lost. */
-export const tracesSent = () => Promise.all(sending);
+/**
+ * Waits for the traces of one build or edit. A serverless function can freeze after its response, and
+ * what wasn't sent by then is lost.
+ */
+export async function tracesSent(traceId: string): Promise<void> {
+  await Promise.all([...sending].filter(([, id]) => id === traceId).map(([trace]) => trace));
+}
 
 async function sendTrace(call: Generation) {
   try {

@@ -119,6 +119,6 @@ export async function* runBuild({
     // Also when nobody is listening any more. The next Continue can then take it up at once.
     limit.clear();
     if (!isFinished(build)) await finishRequest(userId, requestId, "failed");
-    await tracesSent();
+    await tracesSent(requestId);
   }
 }

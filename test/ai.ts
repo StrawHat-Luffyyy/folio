@@ -14,12 +14,12 @@ process.env.NEXT_PUBLIC_POSTHOG_HOST = "http://localhost:1";
 /** Text, an error to throw, an early end, or something that takes until it is aborted. */
 export type Answer = string | Error | { text: string; finish: "length" | "content-filter" } | "hang";
 
-const state = { answers: [] as Answer[], tiers: [] as string[], sent: [] as Sent[], ready: true, others: [] as string[], held: Promise.resolve() };
+const state = { answers: [] as (Answer | Promise<Answer>)[], tiers: [] as string[], sent: [] as Sent[], ready: true, others: [] as string[], held: Promise.resolve() };
 type Sent = { event: string; distinctId: string; properties: Record<string, unknown> };
 
 const model = new MockLanguageModelV4({
   doGenerate: async ({ abortSignal }) => {
-    const answer = state.answers.shift();
+    const answer = await state.answers.shift();
     if (answer === undefined) throw new Error("The test gave no answer for this call.");
     if (answer instanceof Error) throw answer;
     if (answer === "hang") {
@@ -61,8 +61,8 @@ export const posthog = {
 };
 
 export const ai = {
-  /** What the next calls get, in order. */
-  answer: (...answers: Answer[]) => void state.answers.push(...answers),
+  /** What the next calls get, in order. A promise is an answer that comes later. */
+  answer: (...answers: (Answer | Promise<Answer>)[]) => void state.answers.push(...answers),
   /** More models to turn to after the first. None unless a test adds them. */
   addModels: (...ids: string[]) => void state.others.push(...ids),
   /** Traces don't arrive before this does. */

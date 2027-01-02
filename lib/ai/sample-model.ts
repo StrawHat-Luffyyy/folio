@@ -33,10 +33,14 @@ function edit(target: string) {
 }
 
 function answer(prompt: string): string {
-  const section = prompt.match(/Now write section (\d+) of/);
-  if (section) return sections[(Number(section[1]) - 1) % sections.length].html.replace(/ data-id="[a-z0-9]+"/g, "");
-  const target = prompt.match(/<target>\n([\s\S]*?)\n<\/target>/);
-  return JSON.stringify(target ? edit(target[1].trim()) : brief);
+  // What someone wrote can look like one of our own lines.
+  const ours = prompt.replace(/<request>\n[\s\S]*?\n<\/request>/g, "");
+  const target = ours.match(/<target>\n([\s\S]*?)\n<\/target>/);
+  if (target) return JSON.stringify(edit(target[1].trim()));
+  const number = Number(ours.match(/^Now write section (\d+) of/m)?.[1] ?? 0);
+  if (number < 1) return JSON.stringify(brief);
+  // A page that a real model began can have more sections than the sample.
+  return sections[(number - 1) % sections.length].html.replace(/ data-id="[a-z0-9]+"/g, "");
 }
 
 export const sampleModel: Model = {

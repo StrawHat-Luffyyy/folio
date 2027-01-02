@@ -104,7 +104,8 @@ export async function generate<T>(call: Call<T>): Promise<Answer<T | string>> {
     const isTwice = failed.has(chosen);
     try {
       const answer = await attempt(call, chosen, { number, hasOther });
-      rests.delete(keyOf(chosen));
+      // A limit that another call ran into meanwhile still stands.
+      if (!firmRest(keyOf(chosen))) rests.delete(keyOf(chosen));
       return { ...answer, isFallback: chosen !== models[0] };
     } catch (error) {
       if (!(error instanceof Failed)) throw error;
@@ -117,7 +118,12 @@ export async function generate<T>(call: Call<T>): Promise<Answer<T | string>> {
         const last = rests.get(key);
         const inARow = rest.isFirm ? 0 : last && last.until > now ? last.inARow : (last?.inARow ?? 0) + 1;
         const ms = inARow > 1 ? Math.min(rest.ms * 2 ** (inARow - 1), REST.longest) : rest.ms;
-        rests.set(key, { until: now + ms, isFirm: rest.isFirm, reason: reason.reason, inARow });
+        const until = now + ms;
+        // Nor does a late failure shorten one.
+        const firm = firmRest(key);
+        if (!firm || (rest.isFirm && until > firm.until)) {
+          rests.set(key, { until, isFirm: rest.isFirm, reason: reason.reason, inARow });
+        }
       }
       // A second timeout has taken enough of everyone's time.
       const isOver = retryIn === null || (isTwice && reason.reason === "timeout");
@@ -135,6 +141,12 @@ export type Answer<T> = { output: T; model: string; isFallback: boolean };
  */
 export const rests = new Map<string, { until: number; isFirm: boolean; reason: AiFailure; inARow: number }>();
 const keyOf = ({ provider, id }: ChosenModel) => `${provider}/${id}`;
+
+/** The limit that this model or provider is at now, if any. */
+function firmRest(key: string) {
+  const rest = rests.get(key);
+  return rest?.isFirm && rest.until > Date.now() ? rest : undefined;
+}
 
 function restOf(chosen: ChosenModel) {
   const now = Date.now();

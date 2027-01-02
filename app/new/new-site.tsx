@@ -15,8 +15,8 @@ export function NewSite() {
   const [problem, setProblem] = useState("");
   const [tries, setTries] = useState(0);
   const [isLeaving, setLeaving] = useState(false);
-  /** The same for each try, so that trying again can't make a second site. */
-  const siteId = useRef("");
+  /** The same for each try of one prompt, so that trying again can't make a second site. */
+  const last = useRef({ prompt: "", id: "" });
 
   // Logging in leads here too. Without a prompt, people want the sites they have.
   const hasNone = prompt !== undefined && !prompt && !isLeaving;
@@ -28,9 +28,9 @@ export function NewSite() {
     if (!prompt) return;
     // React mounts twice in development. Waiting a moment makes one site, not two.
     const timer = setTimeout(async () => {
-      siteId.current ||= crypto.randomUUID();
+      if (last.current.prompt !== prompt) last.current = { prompt, id: crypto.randomUUID() };
       try {
-        const started = await startBuild(prompt, siteId.current);
+        const started = await startBuild(prompt, last.current.id);
         if ("problem" in started) return setProblem(started.problem);
         setLeaving(true);
         clearSavedPrompt(prompt);

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
+import { tracesSent } from "@/lib/analytics/server";
 import { ai, refusal } from "@/test/ai";
 import { AiError, generate, rests, timeLimit } from "./generate";
 
@@ -170,6 +171,23 @@ describe("with more models", () => {
     ]);
   });
 
+  test.each([
+    ["an answer", "Late"],
+    ["an overloaded model", refusal(503)],
+    ["a shorter limit", refusal(429, minute)],
+  ])("%s that comes in late doesn't lift a limit another call ran into", async (_what, late) => {
+    let arrive = () => {};
+    ai.answer(new Promise((resolve) => (arrive = () => resolve(late))), refusal(429, day), "b", "c");
+    const first = ask();
+    await vi.advanceTimersByTimeAsync(1);
+    await ask();
+    const limit = rests.get("test/test-strong");
+    expect(limit).toMatchObject({ isFirm: true, reason: "daily-limit" });
+    arrive();
+    await first;
+    expect(rests.get("test/test-strong")).toEqual(limit);
+  });
+
   test("an unusable answer says nothing about the next call", async () => {
     ai.answer({ text: "", finish: "length" }, "a", "b");
     await ask();
@@ -226,6 +244,23 @@ test.each([
   expect(await outcome(ask())).toBe(reason);
   expect(ai.left).toBe(1);
   expect(ai.sent("$ai_generation")).toMatchObject([{ properties: { $ai_is_error: true, $ai_error: reason } }]);
+});
+
+test("a request waits for its own traces and not for those of others", async () => {
+  const call = (requestId: string) =>
+    generate({ job: { ...job, requestId }, name: "edit", tier: "fast", instructions: "", prompt: "x" });
+  let arrive = () => {};
+  ai.holdTraces(new Promise<void>((resolve) => (arrive = resolve)));
+  ai.answer("a", "b");
+  await call("slow");
+  ai.holdTraces(Promise.resolve());
+  await call("quick");
+  let isSlowSent = false;
+  const slow = tracesSent("slow").then(() => (isSlowSent = true));
+  await tracesSent("quick");
+  expect(isSlowSent).toBe(false);
+  arrive();
+  await slow;
 });
 
 test("without a key no model is called", async () => {

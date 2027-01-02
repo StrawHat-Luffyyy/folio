@@ -136,12 +136,15 @@ async function changeSteps(orm: Transaction["orm"], siteId: string, undone: numb
 
 /* AI builds and requests. */
 
+/** Whether this can be the id of a new site. */
+export const isId = (id: unknown): id is string => typeof id === "string" && ID.test(id);
+
 /**
  * Makes an empty site for the AI to build from this prompt. The browser picks the id, so that
  * sending the same one again, when the answer got lost, gives the site it made the first time.
  */
 export async function createBuild(userId: string, prompt: string, id: string = crypto.randomUUID()): Promise<string> {
-  if (!ID.test(id)) throw new Error("That isn't a site id.");
+  if (!isId(id)) throw new Error("That isn't a site id.");
   const isMade = () => database().orm.public.Site.select("id").where({ id, userId }).first();
   if (await isMade()) return id;
   const build: Build = { requestId: crypto.randomUUID(), prompt, brief: null, done: 0, activeMs: 0 };
