@@ -4,7 +4,15 @@ import type { Site, Theme } from "./types";
 
 /* What a build is, for the server that runs it and the editor that shows it. */
 
-const text = (max: number) => z.string().trim().min(1).max(max);
+/** Models can't count characters, and asking again costs a request. So text that runs over is cut. */
+const text = (max: number) => z.string().trim().min(1).overwrite((words) => shorten(words, max));
+
+function shorten(words: string, max: number): string {
+  if (words.length <= max) return words;
+  const cut = words.slice(0, max - 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > max / 2 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+}
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
 /** What the model is asked for first. Our own functions check it again when it's applied. */

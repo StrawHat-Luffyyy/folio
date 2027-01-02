@@ -1,6 +1,6 @@
 import "server-only";
-import { APICallError, generateText, NoObjectGeneratedError, Output, type LanguageModelUsage } from "ai";
-import type { z } from "zod";
+import { APICallError, generateText, NoObjectGeneratedError, Output, TypeValidationError, type LanguageModelUsage } from "ai";
+import { z } from "zod";
 import { traceGeneration } from "@/lib/analytics/server";
 import { chooseModel, type Tier } from "./models";
 
@@ -55,6 +55,10 @@ type Call<T> = {
 };
 
 const MAX_RETRIES = 2;
+/** A timeout has already taken its time and a request from the daily limit, so it gets one more try. */
+const MAX_TIMEOUT_RETRIES = 1;
+/** Models that think by default spend most of their tokens and time on it. Our briefs leave little to work out. */
+const reasoning: Partial<Record<Tier, "low">> = { strong: "low" };
 /** A limit that takes longer to lift is the user's to wait for, not the request's. */
 const LONGEST_WAIT = 30_000;
 const MAX_OUTPUT_TOKENS = 16_000;
@@ -68,7 +72,8 @@ export async function generate<T>(call: Call<T>): Promise<Answer<T | string>> {
     } catch (error) {
       if (!(error instanceof Failed)) throw error;
       const { retryIn } = error;
-      if (retryIn === null || retries >= MAX_RETRIES) throw error.reason;
+      const most = error.reason.reason === "timeout" ? MAX_TIMEOUT_RETRIES : MAX_RETRIES;
+      if (retryIn === null || retries >= most) throw error.reason;
       await wait(retryIn * (error.isHinted ? 1 : 2 ** retries), call.job.signal);
     }
   }
@@ -111,6 +116,7 @@ async function attempt<T>(call: Call<T>): Promise<Answer<T | string>> {
       instructions,
       prompt,
       maxOutputTokens: MAX_OUTPUT_TOKENS,
+      reasoning: reasoning[tier],
       maxRetries: 0,
       abortSignal: stop.signal,
       // Ours is below. The SDK's own would record what people wrote.
@@ -125,7 +131,10 @@ async function attempt<T>(call: Call<T>): Promise<Answer<T | string>> {
     // Output.object has checked it against the schema.
     return { output: schema ? (result.output as T) : result.text, model: chosen.id };
   } catch (error) {
-    if (NoObjectGeneratedError.isInstance(error)) usage = error.usage;
+    if (NoObjectGeneratedError.isInstance(error)) {
+      usage = error.usage;
+      console.error(`The AI's answer for ${name} didn't fit: ${misfits(error.cause)}`);
+    }
     failure = explain(error, { isStopped: job.signal?.aborted, isLate });
     throw failure;
   } finally {
@@ -148,6 +157,12 @@ async function attempt<T>(call: Call<T>): Promise<Answer<T | string>> {
       status: failure ? failure.reason.status : 200,
     });
   }
+}
+
+/** Where an answer broke its schema. Only the places, since the rest can hold what someone wrote. */
+function misfits(cause: unknown): string {
+  const issues = TypeValidationError.isInstance(cause) && cause.cause instanceof z.ZodError ? cause.cause.issues : [];
+  return issues.map(({ path, code }) => `${path.join(".")} ${code}`).join(", ") || "it wasn't readable JSON";
 }
 
 function explain(error: unknown, { isStopped, isLate }: { isStopped?: boolean; isLate: boolean }): Failed {

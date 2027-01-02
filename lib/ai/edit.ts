@@ -22,6 +22,7 @@ ${htmlRules(site.theme)}
 
 The change:
 - Do what was asked and nothing more. Keep every word, class, link and detail that the request isn't about.
+- Do it as strongly as it was asked. Huge means several times the size, and much bolder is something anyone sees at a glance. A little is one step.
 - Keep data-id and hidden attributes on the elements you keep. Don't make up new ones.
 - ${kind === "section" ? "The target is what's inside a section. Answer without a <section> tag around it." : "The target is one element. Answer with exactly one element that can stand in the same place, and keep its tag unless the request needs another."}
 - It should still look like it belongs to the rest of the page.

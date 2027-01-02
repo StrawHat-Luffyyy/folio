@@ -118,15 +118,17 @@ test("an answer in the wrong shape is asked for again", async () => {
   const answer = generate(call);
   await vi.advanceTimersByTimeAsync(10_000);
   expect((await answer).output).toEqual({ title: "Maya" });
+  // The log says where it broke, without what was written there.
+  expect(vi.mocked(console.error).mock.calls.flat().join()).toContain("build_brief didn't fit: title invalid_type");
   // What an unusable answer took still counts.
   expect(ai.sent("$ai_generation")[0].properties.$ai_output_tokens).toBe(200);
 });
 
 test("stops waiting for a model that never answers", async () => {
   vi.useRealTimers();
-  ai.answer("hang", "hang", "hang");
+  ai.answer("hang", "hang", "never asked");
   await expect(ask({ timeoutMs: 20 })).rejects.toMatchObject({ reason: "timeout" });
-  expect(ai.calls).toHaveLength(3);
+  expect(ai.calls).toHaveLength(2);
 });
 
 test("stops at once when nobody wants the answer any more", async () => {

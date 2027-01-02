@@ -55,6 +55,18 @@ const usage = () =>
 const kinds = (events: BuildEvent[]) => events.map(({ type }) => type);
 
 describe("a whole build", () => {
+  test("keeps a brief that runs too long, cut at a word", async () => {
+    const wordy = JSON.parse(brief());
+    wordy.direction = "quiet type ".repeat(80);
+    wordy.sections[0].layout = "x".repeat(900);
+    await build(JSON.stringify(wordy), ...sections);
+    expect(ai.calls).toHaveLength(5);
+    const { direction, sections: planned } = (await load()).build!.brief!;
+    expect(direction).toMatch(/(quiet|type)…$/);
+    expect(direction.length).toBeLessThanOrEqual(600);
+    expect(planned[0].layout).toHaveLength(400);
+  });
+
   test("turns a prompt into a saved page, one section at a time", async () => {
     const events = await build(brief(), ...sections);
     expect(kinds(events)).toEqual([...Array(5).fill("saved"), "done"]);

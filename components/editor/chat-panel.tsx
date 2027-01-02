@@ -65,7 +65,7 @@ export function ChatPanel({
         )}
         <ol role="log" aria-label="Changes you asked for" className="contents">
           {chat.log.map((entry, i) => (
-            <li key={entry.id} className="grid gap-3">
+            <li key={entry.id} className="grid grid-cols-1 gap-3">
               <Asked>
                 <span className="block truncate text-xs text-muted">{entry.label}</span>
                 {entry.request}
@@ -194,7 +194,7 @@ function Composer({
         event.preventDefault();
         send();
       }}
-      className="grid gap-2.5 border-t border-line p-3 text-sm"
+      className="grid grid-cols-1 gap-2.5 border-t border-line p-3 text-sm"
     >
       <div className="flex min-h-8 items-center gap-2 px-1 text-soft">
         {target ? (
