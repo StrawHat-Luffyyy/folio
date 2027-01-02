@@ -1,5 +1,6 @@
 import type { ClerkProvider } from "@clerk/nextjs";
 import type { ComponentProps } from "react";
+import { CHECKOUT_CLASS } from "./billing/plan";
 
 type ClerkProps = ComponentProps<typeof ClerkProvider>;
 
@@ -63,6 +64,7 @@ export const clerkAppearance: ClerkProps["appearance"] = {
     userButtonPopoverCard: "border border-line-strong",
     formButtonPrimary: `${pill} border-solid bg-solid text-on-solid shadow-none hover:bg-solid hover:shadow-[0_0_0_0.3125rem_color-mix(in_srgb,var(--color-light)_16%,transparent)]`,
     buttonArrowIcon: "hidden",
+    pricingTableCardFooterButton: pill,
     socialButtonsBlockButton: quietButton,
     socialButtonsIconButton: quietButton,
     alternativeMethodsBlockButton: quietButton,
@@ -84,6 +86,8 @@ export const clerkAppearance: ClerkProps["appearance"] = {
   },
   signIn: authForm,
   signUp: authForm,
+  // components/billing/checkout-watch.tsx looks for it.
+  checkout: { elements: { drawerRoot: CHECKOUT_CLASS } },
 };
 
 /** Clerk's wording where ours differs. Anything missing here keeps Clerk's text. */

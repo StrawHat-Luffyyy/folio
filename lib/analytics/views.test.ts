@@ -1,5 +1,6 @@
 import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { STATS_DAYS } from "@/lib/billing/plan";
 import { POST } from "@/app/s/view/route";
 import { counterScript } from "@/lib/site/counter";
 import { sourceName } from "./sources";
@@ -170,7 +171,7 @@ describe("stats", () => {
       [site, "", "lnkd.in", 4],
       [other, "github", "github.com", 1],
     ]);
-    expect(await getViews([other, site])).toEqual({
+    expect(await getViews([other, site], 7)).toEqual({
       [site]: { total: 9, sources: [{ name: "LinkedIn", views: 7 }, { name: "Direct", views: 2 }] },
       [other]: { total: 1, sources: [{ name: "GitHub", views: 1 }] },
     });
@@ -178,20 +179,26 @@ describe("stats", () => {
     expect(variables).toEqual({ site_ids: `${site},${other}`, views_environment: "dev", views_days: 7 });
   });
 
+  test.each([["free", 7], ["pro", 3650]] as const)("the %s plan goes back %d days", async (plan, days) => {
+    answer([]);
+    await getViews([site], STATS_DAYS[plan]);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).variables.views_days).toBe(days);
+  });
+
   test("no sites or no key asks nothing", async () => {
-    expect(await getViews([])).toEqual({});
+    expect(await getViews([], 7)).toEqual({});
     vi.stubEnv("POSTHOG_VIEWS_API_KEY", "");
-    expect(await getViews([site])).toBeNull();
+    expect(await getViews([site], 7)).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   test("is null when PostHog fails, is too slow or answers something else", async () => {
     fetchMock.mockResolvedValueOnce(new Response("no", { status: 429 }));
-    expect(await getViews([site])).toBeNull();
+    expect(await getViews([site], 7)).toBeNull();
     fetchMock.mockRejectedValueOnce(new DOMException("slow", "TimeoutError"));
-    expect(await getViews([site])).toBeNull();
+    expect(await getViews([site], 7)).toBeNull();
     answer("nothing");
-    expect(await getViews([site])).toBeNull();
+    expect(await getViews([site], 7)).toBeNull();
   });
 
   test.each<[string, unknown]>([
@@ -206,16 +213,16 @@ describe("stats", () => {
     ["half a view", [site, "", "", 0.5]],
   ])("is null for a row with %s", async (_what, row) => {
     answer([[site, "", "", 2], row]);
-    expect(await getViews([site])).toBeNull();
+    expect(await getViews([site], 7)).toBeNull();
   });
 
   test("is null when PostHog left some out, rather than too low", async () => {
     const rows = (count: number) => Array.from({ length: count }, (_, i) => [site, `tag${i}`, "", 1]);
     answer(rows(9_999));
-    expect(await getViews([site])).toMatchObject({ [site]: { total: 9_999 } });
+    expect(await getViews([site], 7)).toMatchObject({ [site]: { total: 9_999 } });
     answer(rows(10_000));
-    expect(await getViews([site, other])).toBeNull();
+    expect(await getViews([site, other], 7)).toBeNull();
     fetchMock.mockResolvedValue(Response.json({ results: rows(1), hasMore: true }));
-    expect(await getViews([site])).toBeNull();
+    expect(await getViews([site], 7)).toBeNull();
   });
 });

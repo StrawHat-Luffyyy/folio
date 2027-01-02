@@ -1,6 +1,7 @@
 import { useState, useTransition } from "react";
 import { publish } from "@/app/editor/[siteId]/actions";
 import { reportError } from "@/lib/analytics/client";
+import type { Plan } from "@/lib/billing/plan";
 import type { Publication } from "@/lib/site/store";
 import { ClaimDialog } from "./claim-dialog";
 import { ShareDialog } from "./share-dialog";
@@ -13,6 +14,7 @@ type Open =
 export function usePublish({
   siteId,
   title,
+  plan,
   publication,
   prepare,
   onMessage,
@@ -20,6 +22,7 @@ export function usePublish({
   siteId: string;
   /** The draft's title. */
   title: string;
+  plan: Plan;
   publication: Publication;
   /** Saves what isn't yet, and gives the revision to publish. Null if it can't, after saying why. */
   prepare: () => Promise<number | null>;
@@ -70,6 +73,7 @@ export function usePublish({
         <ClaimDialog
           siteId={siteId}
           title={title}
+          plan={plan}
           isPublishing={isPublishing}
           refusal={open.refusal}
           onPublish={send}

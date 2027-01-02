@@ -7,13 +7,13 @@ import { Logo } from "@/components/logo";
 /** What the dashboard looks like around its sites, also while they load. */
 export function DashboardFrame({
   title = "Your sites",
-  isSite = false,
+  hasBack = false,
   action,
   children,
 }: {
   title?: string;
-  /** It's about one site, so there's a way back to all of them. */
-  isSite?: boolean;
+  /** It's about one site or the account, so there's a way back to all sites. */
+  hasBack?: boolean;
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -24,7 +24,7 @@ export function DashboardFrame({
         <AccountButton />
       </header>
       <main className="wrap pt-8 pb-28 desk:pt-14">
-        {isSite && (
+        {hasBack && (
           <Link
             href="/dashboard"
             className="-mt-4 mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-soft transition-colors hover:text-fg"
@@ -34,7 +34,7 @@ export function DashboardFrame({
           </Link>
         )}
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
-          <h1 className={`min-w-0 text-title break-words ${isSite ? "ph-no-capture" : ""}`}>{title}</h1>
+          <h1 className={`min-w-0 text-title break-words ${hasBack ? "ph-no-capture" : ""}`}>{title}</h1>
           {action}
         </div>
         {children}

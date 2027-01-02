@@ -4,7 +4,7 @@ import { UserButton } from "@clerk/nextjs";
 export function AccountButton() {
   return (
     <div className="flex size-11 items-center justify-center">
-      <UserButton />
+      <UserButton userProfileMode="navigation" userProfileUrl="/account" />
     </div>
   );
 }

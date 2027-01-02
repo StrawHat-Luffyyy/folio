@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { reportError } from "@/lib/analytics/client";
+import { noneLeft, type Plan } from "@/lib/billing/plan";
 import { buildEvent, isFinished, type Build, type BuildEvent, type Sketch } from "@/lib/site/build";
 
 type Saved = Extract<BuildEvent, { type: "saved" }>;
@@ -30,7 +31,7 @@ export function useBuild(
   siteId: string,
   saved: Build | null,
   isRunning: boolean,
-  { prepare, onResumed, onSaved, onEnd }: {
+  { prepare, onResumed, onSaved, onEnd, onUsed, onLimit }: {
     /** Saves hand edits first. False if that didn't work. */
     prepare: () => Promise<boolean>;
     /** The saved page, before it carries on. */
@@ -38,6 +39,10 @@ export function useBuild(
     onSaved: (event: Saved, isFirst: boolean) => void;
     /** It finished or stopped. */
     onEnd: () => void;
+    /** How many AI edits are used this month, with this one. */
+    onUsed: (used: number) => void;
+    /** There were none left for it. */
+    onLimit: (plan: Plan) => void;
   },
 ) {
   const [state, setState] = useState<BuildState | null>(
@@ -52,6 +57,8 @@ export function useBuild(
   const resume = useEffectEvent(onResumed);
   const step = useEffectEvent(onSaved);
   const end = useEffectEvent(onEnd);
+  const count = useEffectEvent(onUsed);
+  const limit = useEffectEvent(onLimit);
   const getReady = useEffectEvent(prepare);
 
   const [runs, setRuns] = useState(saved && !saved.brief ? 1 : 0);
@@ -74,7 +81,12 @@ export function useBuild(
       for await (const event of readLines(response.body)) {
         if (stop.signal.aborted) return;
         if (event.type === "failed") return fail(event.message, event.isBehind);
+        if (event.type === "limit") {
+          limit(event.plan);
+          return fail(noneLeft(event.plan, new Date()));
+        }
         if (event.type === "done") {
+          count(event.used);
           setState((now) => now && { ...now, status: "done", message: undefined });
           end();
           return;

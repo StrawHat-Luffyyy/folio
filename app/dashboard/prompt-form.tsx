@@ -3,9 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { startSite } from "@/app/new/actions";
+import { Paywall } from "@/components/billing/paywall";
 import { Button } from "@/components/button";
 import { ChosenTemplate, useTemplateChoice } from "@/components/template-choice";
 import { reportError, track } from "@/lib/analytics/client";
+import type { Plan } from "@/lib/billing/plan";
 import { emptyPrompt, MAX_PROMPT, tooLong } from "@/lib/saved-prompt";
 import { templateList } from "@/lib/site/templates/list";
 
@@ -14,6 +16,8 @@ export function PromptForm() {
   const router = useRouter();
   const [prompt, setPrompt] = useState("");
   const [lastProblem, setProblem] = useState("");
+  /** The plan that has no AI edits left, while the paywall says so. */
+  const [limit, setLimit] = useState<Plan | null>(null);
   const [isStarting, start] = useTransition();
   const { chosen, box } = useTemplateChoice();
   /** A design without words is copied as it is. */
@@ -44,6 +48,8 @@ export function PromptForm() {
       try {
         const started = await startSite(text, last.current.id, chosen);
         if ("problem" in started) return setProblem(started.problem);
+        // What they typed stays.
+        if ("limit" in started) return setLimit(started.limit);
         last.current = { what: "", id: "" };
         router.push(`/editor/${started.siteId}`);
       } catch (error) {
@@ -96,6 +102,7 @@ export function PromptForm() {
           {isStarting ? "One moment…" : isCopy ? "Use it as it is" : "Build my site"}
         </Button>
       </div>
+      {limit && <Paywall reason="ai_edits" plan={limit} onClose={() => setLimit(null)} />}
     </form>
   );
 }

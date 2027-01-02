@@ -88,6 +88,13 @@ Treat this as a real product with paying users, not a demo.
 - Published sites live at `/s/their-name` and load no JavaScript except the view counter. Publishing copies the draft into `published`, and visitors only ever get that copy. `slug.ts` has the rules for addresses, `live.tsx` makes the page and its share image and keeps both until their tag is updated, and `counter.ts` is the script. Whatever changes what is live has to call `updateTag`.
 - Views are read back with the PostHog endpoint `site_views_by_source`. Its query is in `lib/analytics/site-views.sql`, `stats.ts` beside it calls it, and `sources.ts` names where a visit came from.
 
+## Plans
+
+- `lib/billing/plan.ts` is the only file that knows the plan's key and what each plan includes. The signed-in user's plan comes from `has` in Clerk's `auth()`. `owner.ts` beside it asks Clerk's server, for the owner of a published page.
+- Every AI request goes through `reserveRequest` in `lib/site/store.ts` before a model is called. It counts and reserves in one step, and a request that fails is given back.
+- The paywall and the other billing parts are in `components/billing/`. `checkout-watch.tsx` notices Clerk's checkout opening, and `components/identity.tsx` that someone became Pro.
+- `live.tsx` keeps a page with and without the badge, and the owner's plan apart from it for about an hour. Whatever changes a plan has to update `planTag`.
+
 ## Rules (ask before changing these)
 
 - Plans and limits come from Clerk, never from our database.

@@ -54,8 +54,9 @@ Edits autosave shortly after the user stops. Undo still works after a reload, up
 - Every completed AI request uses one AI edit: a first draft, a template fill or a chat edit. Failed requests use none, and continuing a failed build finishes the same request.
 - Edits are counted per user and reset on the first of each month, UTC. The server reserves an edit before calling the model, so parallel requests can't pass the limit.
 - At the limit, the paywall opens and no model is called. Hand editing and published sites keep working.
+- `/pricing` is public and shows Clerk's pricing table. `/account` has the plan, the edits used and Clerk's own screens.
 - The server reads the plan from Clerk (plan key `pro`). Checkout is Clerk's, not the prototype's card form.
-- After a downgrade, sites stay live, the badge returns and Free limits apply.
+- After a downgrade, sites stay live, the badge returns and Free limits apply. There is no webhook, so the badge can take about an hour, or until the next publish.
 
 ## Site format
 

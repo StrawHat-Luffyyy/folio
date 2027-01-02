@@ -1,7 +1,9 @@
 import { Suspense } from "react";
-import { STATS_DAYS, type Views } from "@/lib/analytics/stats";
+import { Upgrade } from "@/components/billing/paywall";
+import type { Views } from "@/lib/analytics/stats";
+import { STATS_DAYS, type Plan } from "@/lib/billing/plan";
 
-type Props = { siteId: string; isLive: boolean; views: Promise<Views | null> };
+type Props = { siteId: string; isLive: boolean; plan: Plan; views: Promise<Views | null> };
 
 /** How often a site was opened, and where from. */
 export function SiteViews(props: Props) {
@@ -15,8 +17,14 @@ export function SiteViews(props: Props) {
           Views
         </h2>
         <p className="mt-1.5 text-sm text-pretty text-soft">
-          The last {STATS_DAYS} days. A new view can take 15 minutes to show up.
+          {props.plan === "pro" ? "Since you published." : `The last ${STATS_DAYS[props.plan]} days.`} A new view can take 15
+          minutes to show up.
         </p>
+        {props.plan === "free" && (
+          <Upgrade reason="stats" className="mt-1">
+            See the full history
+          </Upgrade>
+        )}
       </div>
       <div className="max-w-lg min-w-0">
         <Suspense fallback={<Waiting />}>
@@ -38,14 +46,18 @@ function Waiting() {
   );
 }
 
-async function Numbers({ siteId, isLive, views }: Props) {
+async function Numbers({ siteId, isLive, plan, views }: Props) {
   const all = await views;
   if (!all) return <p className="text-soft">Views are unavailable right now. They’re still being counted.</p>;
   const site = all[siteId];
   if (!site) {
     return (
       <p className="text-soft">
-        {isLive ? "No views yet. Share your link to get the first ones." : "Publish your site to start counting views."}
+        {!isLive
+          ? "Publish your site to start counting views."
+          : plan === "pro"
+            ? "No views yet. Share your link to get the first ones."
+            : `No views in the last ${STATS_DAYS[plan]} days. Share your link to get some.`}
       </p>
     );
   }

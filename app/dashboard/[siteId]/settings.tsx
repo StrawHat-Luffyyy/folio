@@ -2,12 +2,14 @@
 
 import { unstable_rethrow } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
+import { Upgrade } from "@/components/billing/paywall";
 import { Button, ButtonLink } from "@/components/button";
 import { Confirm } from "@/components/confirm";
 import { Toast, type Message } from "@/components/editor/toast";
 import { SlugField, useSlugCheck } from "@/components/publish/slug-field";
 import { usePublish } from "@/components/publish/use-publish";
 import { reportError } from "@/lib/analytics/client";
+import type { Plan } from "@/lib/billing/plan";
 import { siteUrl } from "@/lib/site/address";
 import type { SiteDetails } from "@/lib/site/store";
 import type { PageInfo } from "@/lib/site/types";
@@ -21,10 +23,12 @@ const offLook = "disabled:opacity-40";
 export function Settings({
   siteId,
   site: { info, revision, slug, publishedRevision },
+  plan,
   children,
 }: {
   siteId: string;
   site: SiteDetails;
+  plan: Plan;
   children: ReactNode;
 }) {
   const [message, setMessage] = useState<Message | null>(null);
@@ -75,6 +79,7 @@ export function Settings({
   const publishing = usePublish({
     siteId,
     title: shownInfo.title,
+    plan,
     publication: { slug, publishedRevision },
     prepare: storeInfo,
     onMessage: say,
@@ -178,6 +183,11 @@ export function Settings({
         </form>
       </Part>
 
+      {plan === "free" && (
+        <Part title="Badge" note="On the Free plan, your page ends with a small “Made with Folio” link.">
+          <Upgrade reason="badge">Remove the badge</Upgrade>
+        </Part>
+      )}
       {isLive && (
         <Part title="Unpublish" note="Takes the site off the web. You keep the page and its address.">
           <Button variant="secondary" disabled={isBusy} onClick={() => setAsking("unpublish")}>

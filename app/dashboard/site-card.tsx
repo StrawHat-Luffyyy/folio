@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Icon } from "@/components/icons";
-import { STATS_DAYS, type Views } from "@/lib/analytics/stats";
+import type { Views } from "@/lib/analytics/stats";
+import { STATS_DAYS, type Plan } from "@/lib/billing/plan";
 import { sitePath } from "@/lib/site/slug";
 import type { SiteSummary } from "@/lib/site/store";
 import { timeAgo } from "@/lib/time-ago";
@@ -12,10 +13,12 @@ const onTop = "relative z-10 inline-flex min-h-11 items-center transition-colors
 export function SiteCard({
   site: { id, title, revision, updatedAt, slug, publishedRevision },
   now,
+  plan,
   views,
 }: {
   site: SiteSummary;
   now: Date;
+  plan: Plan;
   views: Promise<Views | null>;
 }) {
   const isLive = slug !== null && publishedRevision !== null;
@@ -51,7 +54,7 @@ export function SiteCard({
       {isLive && (
         <p className="mt-0.5 min-h-5 text-sm text-muted">
           <Suspense fallback="Loading views…">
-            <CardViews siteId={id} views={views} />
+            <CardViews siteId={id} plan={plan} views={views} />
           </Suspense>
         </p>
       )}
@@ -70,12 +73,13 @@ export function SiteCard({
   );
 }
 
-async function CardViews({ siteId, views }: { siteId: string; views: Promise<Views | null> }) {
+async function CardViews({ siteId, plan, views }: { siteId: string; plan: Plan; views: Promise<Views | null> }) {
   const all = await views;
   if (!all) return "Views are unavailable right now";
   const site = all[siteId];
-  if (!site) return `No views in the last ${STATS_DAYS} days`;
+  if (!site) return plan === "pro" ? "No views yet" : `No views in the last ${STATS_DAYS[plan]} days`;
   const { total, sources } = site;
   const top = sources[0].name === "Direct" ? "Most came directly" : `Most from ${sources[0].name}`;
-  return `${total.toLocaleString("en")} ${total === 1 ? "view" : "views"} in ${STATS_DAYS} days · ${top}`;
+  const when = plan === "pro" ? "" : ` in ${STATS_DAYS[plan]} days`;
+  return `${total.toLocaleString("en")} ${total === 1 ? "view" : "views"}${when} · ${top}`;
 }
