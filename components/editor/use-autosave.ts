@@ -39,5 +39,10 @@ export function useAutosave(
     () => autosave.state,
     () => autosave.state,
   );
-  return { state, autosave };
+  const savedAs = useSyncExternalStore(
+    subscribe,
+    () => autosave.revision,
+    () => autosave.revision,
+  );
+  return { state, revision: savedAs, autosave };
 }

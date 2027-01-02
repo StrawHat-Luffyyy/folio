@@ -18,7 +18,7 @@ export default async function EditorPage({ params }: PageProps<"/editor/[siteId]
   const isRunning = await isBuilding(userId, siteId);
   const saved = await getSite(userId, siteId);
   if (!saved) notFound();
-  const { site, revision, past, build } = saved;
+  const { site, revision, past, build, publication } = saved;
   return (
     <OpenEditor
       siteId={siteId}
@@ -26,6 +26,7 @@ export default async function EditorPage({ params }: PageProps<"/editor/[siteId]
       history={{ site, past }}
       build={build}
       isRunning={isRunning}
+      publication={publication}
       canvas={await renderCanvas(site, past)}
     />
   );

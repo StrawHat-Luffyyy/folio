@@ -5,10 +5,12 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useS
 import { Button } from "@/components/button";
 import { Confirm } from "@/components/confirm";
 import { Logo } from "@/components/logo";
+import { usePublish } from "@/components/publish/use-publish";
 import { MAX_UNDO, type Autosave, type History } from "@/lib/site/autosave";
 import type { Build } from "@/lib/site/build";
 import { deleteSection, setSectionHidden, type Change } from "@/lib/site/change";
 import { duplicateSection, setContent, stepSection } from "@/lib/site/edit";
+import type { Publication } from "@/lib/site/store";
 import { SiteError, type Site } from "@/lib/site/types";
 import { BuildSketch, sketchOf } from "./build-sketch";
 import { Canvas, type Device } from "./canvas";
@@ -16,7 +18,7 @@ import type { Selected, TextResult } from "./canvas-dom";
 import { buildWords, ChatPanel } from "./chat-panel";
 import { IconButton, Segments } from "./icon-button";
 import { LookPanel } from "./look-panel";
-import { keepStyles } from "./open-sites";
+import { finishTyping, keepStyles } from "./open-sites";
 import { SaveProblem, saveWords } from "./save-status";
 import { SectionsPanel } from "./sections-panel";
 import { TextPanel } from "./text-panel";
@@ -81,6 +83,7 @@ export function Editor({
   styles: firstStyles,
   build,
   isRunning,
+  publication,
   unsaved,
 }: {
   siteId: string;
@@ -96,6 +99,7 @@ export function Editor({
   build: Build | null;
   /** That build can still save, such as when the page was reloaded while it ran. */
   isRunning: boolean;
+  publication: Publication;
   /** Carries on with this one's edits, which `history` has too. */
   unsaved?: Autosave;
 }) {
@@ -291,6 +295,22 @@ export function Editor({
 
   const isEmpty = site.sections.every(({ hidden }) => hidden);
 
+  const isLive = publication.publishedRevision !== null;
+  const isChanged = publication.publishedRevision !== saving.revision || saving.state.status !== "saved";
+  const publishing = usePublish({
+    siteId,
+    title: site.info.title,
+    publication,
+    async prepare() {
+      // A text that is still being typed is on the page already, so it should go live too.
+      finishTyping();
+      if (await saving.autosave.settle()) return saving.autosave.revision;
+      setMessage({ text: "Your last edits aren’t saved yet, so nothing was published.", canUndo: false });
+      return null;
+    },
+    onMessage: (text) => setMessage({ text, canUndo: false }),
+  });
+
   return (
     <div className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[3.5rem_auto_minmax(0,1fr)_auto] overflow-hidden">
       <header className="flex items-center gap-2 border-b border-line bg-surface px-3 desk:grid desk:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] desk:px-4">
@@ -306,7 +326,14 @@ export function Editor({
           />
           <div className="min-w-0 border-l border-line-strong pl-3 text-[0.8125rem] leading-tight">
             <h1 className="ph-no-capture truncate font-medium">{site.info.title}</h1>
-            <p role="status" className="truncate text-muted">{saveWords[saving.state.status]}</p>
+            <p role="status" className="truncate text-muted">
+              {/* A phone has room for one of the two. */}
+              <span className={saving.state.status === "saved" ? "max-desk:hidden" : ""}>
+                {saveWords[saving.state.status]}
+                {saving.state.status === "saved" && " · "}
+              </span>
+              {saving.state.status === "saved" && (!isLive ? "Draft" : isChanged ? "Unpublished changes" : "Live")}
+            </p>
           </div>
         </div>
         <div className="flex gap-0.5 rounded-control bg-raised p-0.5 max-desk:hidden" role="group" aria-label="Page width">
@@ -319,9 +346,35 @@ export function Editor({
               <span className="max-desk:hidden">Undo</span>
             </IconButton>
           )}
-          <Button variant="secondary" className="disabled:opacity-35 desk:min-h-9" disabled={locked} onClick={togglePreview}>
+          {/* On a phone there's only room for the icon. */}
+          {!preview && <IconButton icon="eye" label="Preview" off={locked} onClick={togglePreview} className="desk:hidden" />}
+          <Button
+            variant="secondary"
+            className={`disabled:opacity-35 desk:min-h-9 ${preview ? "" : "max-desk:hidden"}`}
+            disabled={locked}
+            onClick={togglePreview}
+          >
             {preview ? "Exit preview" : "Preview"}
           </Button>
+          {!preview && (
+            <Button
+              variant={isLive && !isChanged ? "secondary" : "primary"}
+              className="disabled:opacity-35 desk:min-h-9"
+              disabled={locked || publishing.isPublishing || isStuck}
+              onClick={isLive && !isChanged ? () => publishing.share(site.info.title) : publishing.publish}
+            >
+              {publishing.isPublishing ? (
+                "Publishing…"
+              ) : isLive && !isChanged ? (
+                "Share"
+              ) : (
+                <span>
+                  Publish
+                  {isLive && <span className="max-desk:hidden"> changes</span>}
+                </span>
+              )}
+            </Button>
+          )}
           {!preview && (
             <IconButton
               icon="panel"
@@ -479,6 +532,7 @@ export function Editor({
           The edits you made here since the last save will be lost.
         </Confirm>
       )}
+      {publishing.dialogs}
       <Toast message={message} onUndo={goBack} onClose={() => setMessage(null)} />
     </div>
   );

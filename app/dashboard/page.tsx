@@ -1,9 +1,13 @@
 import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import { io } from "next/cache";
+import { after } from "next/server";
 import { ButtonLink } from "@/components/button";
 import { TemplateCards } from "@/components/template-cards";
 import { TemplateChoice } from "@/components/template-choice";
+import { reportServerError } from "@/lib/analytics/server";
+import { getViews } from "@/lib/analytics/stats";
+import { deleteOldImages } from "@/lib/site/image-store";
 import { listSites } from "@/lib/site/store";
 import { DashboardFrame, grid } from "./frame";
 import { KeepFresh } from "./keep-fresh";
@@ -18,6 +22,10 @@ export default async function DashboardPage() {
   await io();
   const sites = await listSites(userId);
   const now = new Date();
+  // Images that couldn't be deleted together with their site get another try here.
+  after(() => deleteOldImages(userId).catch((error) => reportServerError(error, userId)));
+  // Not waited for, so that the sites show right away.
+  const views = getViews(sites.filter(({ slug }) => slug !== null).map(({ id }) => id));
 
   if (sites.length === 0) {
     return (
@@ -42,7 +50,7 @@ export default async function DashboardPage() {
         <KeepFresh sites={sites.map(({ id, revision }) => ({ id, revision }))} />
         <ul className={grid}>
           {sites.map((site) => (
-            <SiteCard key={site.id} site={site} now={now} />
+            <SiteCard key={site.id} site={site} now={now} views={views} />
           ))}
         </ul>
         <Designs />

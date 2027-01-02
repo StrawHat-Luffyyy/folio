@@ -103,7 +103,7 @@ All events are defined in one typed file, with one helper for the browser and on
 
 - **Funnel:** `prompt_submitted` → `signed_up` → `site_generated` → `site_edited` → `site_published`. A chat edit sends both `site_edited` and `ai_edit_applied`, so people who only edit by asking still count.
 - **Identity:** sign-up identifies the visitor by Clerk user id, which joins their earlier anonymous events.
-- **Views:** our server sends `site_viewed` to a separate PostHog project, without creating a person.
+- **Views:** our server sends `site_viewed` to the app's own PostHog project, without creating a person. The free plan has one project, and its event allowance covers both.
 - **AI calls:** every call is traced in PostHog LLM analytics with user, site, model and cost.
 - **Flag:** `free-ai-allowance` holds the Free limit, 10. The server reads it and falls back to 10.
 - **Experiment:** `first-draft-model` compares a `strong` and a `fast` model for first drafts from a prompt. The goal is `site_published`. Template fills and chat edits always use the fast model.
@@ -133,6 +133,6 @@ One session per step; 7 and 10 take two. A step is done when lint, types and the
     - **10b. Site views.** The counter and dashboard stats. *You'll see:* a visit through a tagged link counted under its source.
 11. **Billing.** Clerk plans, pricing page, limits, paywall, badge, stats limits and account settings. *You'll see:* the paywall on the 11th AI edit, then a test upgrade that unlocks 200 and removes the badge.
 12. **Flag, experiment and survey.** *You'll see:* the Free limit change from PostHog without a deploy, each model variant build a page, and the survey after a first build.
-13. **Deploy.** Security review, production settings and Vercel. Real customers need production keys for Clerk, PostHog and the database. *You'll see:* the whole flow working on the live URL, with events marked `prod`.
+13. **Deploy.** Security review, production settings and Vercel. Real customers need production keys for Clerk, PostHog and the database. Add a rate limit for `/s/view` in Vercel's firewall, so that nobody can send fake views in bulk. Add a daily job that deletes images left over from deleted sites. Until then that is only tried again when their owner opens the dashboard. *You'll see:* the whole flow working on the live URL, with events marked `prod`.
 
 Don't put the app online before step 11. Until then, nothing limits AI spending.

@@ -3,20 +3,27 @@ import { or } from "@prisma/orm-postgres/orm-client";
 import { database } from "@/lib/db";
 import { MAX_UNDO, type Save, type SaveResult } from "./autosave";
 import { isFinished, readBuild, type Build } from "./build";
-import { createSite as newSite, restoreSite } from "./change";
+import { createSite as newSite, restoreSite, setPageInfo } from "./change";
 import { imagePath, imageProblems } from "./image";
+import { slugProblem, slugProblems } from "./slug";
 import type { TemplateId } from "./templates/list";
-import { SiteError, type Site } from "./types";
+import { SiteError, type PageInfo, type Site } from "./types";
 
 /*
  * Where sites are kept. Nothing else reads or writes these tables. Every function takes the
  * signed-in user's id and looks only at what they own, so someone else's site is the same as one
- * that doesn't exist.
+ * that doesn't exist. Only `getPublished` is for everyone, and it gives no more than the live copy.
  */
 
-export type SiteSummary = { id: string; title: string; revision: number; updatedAt: Date };
+export type Publication = {
+  /** Kept while the site isn't live. Null until the first publish. */
+  slug: string | null;
+  /** The revision that visitors see, or null if the site isn't live. */
+  publishedRevision: number | null;
+};
+export type SiteSummary = Publication & { id: string; title: string; revision: number; updatedAt: Date };
 /** `past` is what Undo goes back to, oldest first. */
-export type SavedSite = { site: Site; revision: number; past: Site[]; build: Build | null };
+export type SavedSite = { site: Site; revision: number; past: Site[]; build: Build | null; publication: Publication };
 
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -27,7 +34,7 @@ const read = (draft: unknown) => restoreSite(draft as Site).site;
 export async function listSites(userId: string): Promise<SiteSummary[]> {
   const { sql, query } = database();
   // The title is taken out in the database, because the drafts can be large.
-  const plan = sql.public.Site.select("id", "revision", "updatedAt")
+  const plan = sql.public.Site.select("id", "revision", "updatedAt", "slug", "publishedRevision")
     .select("title", (site, fns) => fns.raw`${site.draft}->'info'->>'title'`.returns("pg/text@1"))
     .where((site, fns) => fns.eq(site.userId, userId))
     .orderBy((site) => site.updatedAt, { direction: "desc" })
@@ -49,7 +56,7 @@ export async function getDraft(userId: string, siteId: string): Promise<Site | n
 export async function getSite(userId: string, siteId: string): Promise<SavedSite | null> {
   if (!ID.test(siteId)) return null;
   const row = await database()
-    .orm.public.Site.select("draft", "revision", "build")
+    .orm.public.Site.select("draft", "revision", "build", "slug", "publishedRevision")
     // In the same query, so a save in between can't leave the two out of step.
     .include("versions", (version) =>
       version.select("draft").orderBy((v) => v.number.asc()),
@@ -62,6 +69,7 @@ export async function getSite(userId: string, siteId: string): Promise<SavedSite
       revision: row.revision,
       past: row.versions.map(({ draft }) => read(draft)),
       build: readBuild(row.build),
+      publication: { slug: row.slug, publishedRevision: row.publishedRevision },
     }
   );
 }
@@ -146,6 +154,175 @@ async function changeSteps(orm: Transaction["orm"], siteId: string, undone: numb
       added.map((step, i) => ({ siteId, number: last + i + 1, draft: step })),
     );
   }
+}
+
+/* Publishing. Visitors only ever get the copy that is made here, never the draft. */
+
+export type SiteDetails = Publication & { info: PageInfo; revision: number };
+
+/** What a site's settings show. */
+export async function getDetails(userId: string, siteId: string): Promise<SiteDetails | null> {
+  if (!ID.test(siteId)) return null;
+  const row = await database()
+    .orm.public.Site.select("draft", "revision", "slug", "publishedRevision")
+    .where({ id: siteId, userId })
+    .first();
+  if (!row) return null;
+  const { draft, ...details } = row;
+  return { ...details, info: read(draft).info };
+}
+
+/** What an address shows to anyone who opens it, or null if nothing is live there. */
+export async function getPublished(slug: string): Promise<{ id: string; site: Site; revision: number } | null> {
+  if (slugProblem(slug)) return null;
+  const row = await database()
+    .orm.public.Site.select("id", "published", "publishedRevision")
+    .where({ slug })
+    .first();
+  if (!row || row.published === null || row.publishedRevision === null) return null;
+  return { id: row.id, site: read(row.published), revision: row.publishedRevision };
+}
+
+/** Whether this site could have that address. Another one can still be faster. */
+export async function isSlugFree(siteId: string, slug: string): Promise<boolean> {
+  const owner = await database().orm.public.Site.select("id").where({ slug }).first();
+  return owner === null || owner.id === siteId;
+}
+
+type Refused = { status: "refused"; reason: string };
+const refused = (reason: string): Refused => ({ status: "refused", reason });
+const notYours = "This site isn’t in your account.";
+const stillBuilding = "The AI is still building this site. Try again when it’s done.";
+const changedElsewhere = "This site was changed somewhere else, such as in another tab. Reload the page, then try again.";
+
+export type PublishResult =
+  /** `isNew` is false if this very page was live already. */
+  | { status: "published"; slug: string; isNew: boolean; isFirst: boolean }
+  /** Someone has that address, or it can't be one. */
+  | { status: "address"; reason: string }
+  | Refused;
+
+/**
+ * Makes the saved draft live. `revision` is the one the user is looking at, so that nothing they
+ * haven't seen goes out. `slug` is only used for a site that has no address yet.
+ */
+export async function publishSite(
+  userId: string,
+  siteId: string,
+  revision: number,
+  slug?: string,
+): Promise<PublishResult> {
+  if (!ID.test(siteId)) return refused(notYours);
+  const mine = { id: siteId, userId };
+  const { Site: sites } = database().orm.public;
+  const now = await sites
+    .select("draft", "revision", "slug", "publishedRevision", "publishedAt")
+    .where(mine)
+    .first();
+  if (!now) return refused(notYours);
+  if (now.revision !== revision) return refused(changedElsewhere);
+  const address = now.slug ?? slug;
+  const problem = slugProblem(address);
+  if (address === undefined || problem) return { status: "address", reason: problem ?? slugProblems.short };
+  if (now.publishedRevision === revision) {
+    return { status: "published", slug: address, isNew: false, isFirst: false };
+  }
+  if (await isBuilding(userId, siteId)) return refused(stillBuilding);
+
+  const published = read(now.draft);
+  if (published.sections.every(({ hidden }) => hidden)) {
+    return refused("There’s nothing on the page yet. Add or show a section first.");
+  }
+  const isFirst = now.publishedAt === null;
+  let count: number;
+  try {
+    // Only if nobody published it or changed its address since it was read. So of two publishes at the
+    // same time one counts, and the address we give back is the one it has.
+    count = await sites
+      .where({ ...mine, revision })
+      .where((site) => (now.slug === null ? site.slug.isNull() : site.slug.eq(now.slug)))
+      .where((site) => (now.publishedAt === null ? site.publishedAt.isNull() : site.publishedAt.eq(now.publishedAt)))
+      .where((site) =>
+        now.publishedRevision === null
+          ? site.publishedRevision.isNull()
+          : site.publishedRevision.eq(now.publishedRevision),
+      )
+      .updateAndCount({
+        published,
+        publishedRevision: revision,
+        publishedAt: new Date(),
+        ...(now.slug === null && { slug: address }),
+      });
+  } catch (error) {
+    if (await isSlugFree(siteId, address)) throw error;
+    return { status: "address", reason: slugProblems.taken };
+  }
+  // Something else came first. Looking again says what.
+  if (count === 0) return publishSite(userId, siteId, revision, slug);
+  return { status: "published", slug: address, isNew: true, isFirst };
+}
+
+/** Takes a site off the web. It keeps its address. False if it isn't this user's. */
+export async function unpublishSite(userId: string, siteId: string): Promise<boolean> {
+  if (!ID.test(siteId)) return false;
+  const count = await database()
+    .orm.public.Site.where({ id: siteId, userId })
+    .updateAndCount({ published: null, publishedRevision: null });
+  return count > 0;
+}
+
+/** Gives a site another address. The old one is free for anyone from then on. */
+export async function changeSlug(
+  userId: string,
+  siteId: string,
+  slug: string,
+): Promise<{ status: "changed" } | Refused> {
+  const problem = slugProblem(slug);
+  if (problem) return refused(problem);
+  if (!ID.test(siteId)) return refused(notYours);
+  try {
+    const count = await database().orm.public.Site.where({ id: siteId, userId }).updateAndCount({ slug });
+    return count > 0 ? { status: "changed" } : refused(notYours);
+  } catch (error) {
+    if (await isSlugFree(siteId, slug)) throw error;
+    return refused(slugProblems.taken);
+  }
+}
+
+/**
+ * Saves the title and description as one more edit of the draft, which Undo can take back. `revision`
+ * is the one the user is looking at, as in `publishSite`, because publishing often follows right after.
+ */
+export async function savePageInfo(
+  userId: string,
+  siteId: string,
+  revision: number,
+  info: PageInfo,
+): Promise<{ status: "saved"; revision: number } | Refused> {
+  const row = ID.test(siteId)
+    ? await database().orm.public.Site.select("draft", "revision").where({ id: siteId, userId }).first()
+    : null;
+  if (!row) return refused(notYours);
+  if (row.revision !== revision) return refused(changedElsewhere);
+  // The build would take this for someone else's change, and stop.
+  if (await isBuilding(userId, siteId)) return refused(stillBuilding);
+  const before = read(row.draft);
+  let draft: Site;
+  try {
+    draft = setPageInfo(before, { title: info.title, description: info.description }).site;
+  } catch (error) {
+    if (error instanceof SiteError) return refused(error.message);
+    throw error;
+  }
+  const save = { siteId, saveId: crypto.randomUUID(), revision, draft, undone: 0, added: [before] };
+  const result = await saveSite(userId, save);
+  return result.status === "saved" ? result : refused(result.status === "refused" ? result.reason : changedElsewhere);
+}
+
+/** Deletes a site for good, with its live copy and undo steps. False if it isn't this user's. */
+export async function deleteSite(userId: string, siteId: string): Promise<boolean> {
+  if (!ID.test(siteId)) return false;
+  return (await database().orm.public.Site.where({ id: siteId, userId }).deleteAndCount()) > 0;
 }
 
 /* AI builds and requests. */
@@ -299,19 +476,37 @@ export async function reserveImage(
 }
 
 /**
- * Leaves out the images that are on the page or that Undo can bring back. Once sites are published,
- * the live copy has to count here too.
+ * Leaves out the images that are on the page, on its live copy or that Undo can bring back.
  */
 async function withoutUsed(userId: string, siteId: string, ids: string[]): Promise<string[]> {
   if (ids.length === 0) return [];
   const site = await database()
-    .orm.public.Site.select("draft")
+    .orm.public.Site.select("draft", "published")
     .include("versions", (version) => version.select("draft"))
     .where({ id: siteId, userId })
     .first();
   if (!site) return [];
   const pages = JSON.stringify(site);
   return ids.filter((id) => !pages.includes(imagePath(siteId, id)));
+}
+
+/**
+ * Clears the images left over from this user's deleted sites. `deleteFiles` gets them first, as in
+ * `reserveImage`, so what fails is still here for the next try.
+ */
+export async function deleteLeftovers(userId: string, deleteFiles: (siteId: string, ids: string[]) => Promise<void>) {
+  const { Image, Site: sites } = database().orm.public;
+  // An upload can still be storing its file. Its entry stays until that is over, and goes the next time.
+  const before = isStale();
+  // The images before the sites. The other way round, those of a brand new site would look left over.
+  const images = await Image.select("id", "siteId").where({ userId }).all();
+  if (images.length === 0) return;
+  const kept = new Set((await sites.select("id").where({ userId }).all()).map(({ id }) => id));
+  const gone = Map.groupBy(images.filter(({ siteId }) => !kept.has(siteId)), ({ siteId }) => siteId);
+  for (const [siteId, left] of gone) {
+    await deleteFiles(siteId, left.map(({ id }) => id));
+    await Image.where({ siteId, userId }).where((image) => image.createdAt.lt(before)).deleteAndCount();
+  }
 }
 
 /** Whether it has the shape of a save. The pages in it are checked by `restoreSite`. */

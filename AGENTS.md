@@ -85,13 +85,14 @@ Treat this as a real product with paying users, not a demo.
 - A site is a list of sections (each with a name and its HTML), plus a theme and page info. Section HTML uses Tailwind classes and the theme's colors and fonts.
 - Every change to a site is cleaned before it's saved: no scripts, event handlers, iframes or forms, and images only from our own storage. Normal links to other sites (GitHub, LinkedIn) are fine.
 - The editor and the AI change a site through the same small set of functions. Nothing edits a site any other way. They are in `lib/site/change.ts`; `clean.ts` beside it is the filter and `render.ts` turns a site into a page. `templates/` beside it has the three designs people can start from, and `words.ts` swaps their texts without touching the design. `lib/ai/build.ts` runs the AI build, and `fill.ts` the one that fills a template. `lib/ai/edit.ts` asks for a chat edit, and the editor applies it with `lib/site/ask.ts`. `store.ts` loads and saves sites, and only ever for the user it is given. `image.ts` has what the browser and the server know about uploaded images, and `image-store.ts` makes a clean copy of each and puts it in Vercel Blob. `image-download.ts` gets one from a pasted address, and is the only code that asks an address a user chose. A new way past the filter gets a case in `attacks.test.ts`.
-- Published sites live at `/s/their-name` and load no JavaScript except the view counter.
+- Published sites live at `/s/their-name` and load no JavaScript except the view counter. Publishing copies the draft into `published`, and visitors only ever get that copy. `slug.ts` has the rules for addresses, `live.tsx` makes the page and its share image and keeps both until their tag is updated, and `counter.ts` is the script. Whatever changes what is live has to call `updateTag`.
+- Views are read back with the PostHog endpoint `site_views_by_source`. Its query is in `lib/analytics/site-views.sql`, `stats.ts` beside it calls it, and `sources.ts` names where a visit came from.
 
 ## Rules (ask before changing these)
 
 - Plans and limits come from Clerk, never from our database.
 - All analytics events are defined in one typed file. Nothing sends an event by typing its name somewhere else.
-- Published sites never load PostHog or Clerk. Our server sends each view to PostHog as `site_viewed`, in a separate PostHog project.
+- Published sites never load PostHog or Clerk. Our server sends each view to the app's own PostHog project as `site_viewed`, without a person, an IP or browser details. Only `lib/analytics/views.ts` sends it. Leave it out of charts that count all events.
 - Every AI call is traced in PostHog.
 - Never commit secrets. Keep `.env.example` up to date.
 - Before using Clerk, PostHog or Prisma, read their installed skill or current docs. Don't rely on memory.
