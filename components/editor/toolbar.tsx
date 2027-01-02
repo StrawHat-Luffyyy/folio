@@ -9,14 +9,15 @@ import {
   textFromLink,
   toggleStyle,
   type Align,
+  type ImageShape,
 } from "@/lib/site/edit";
-import { IMAGE_TYPES } from "@/lib/site/image";
+import { imageAddress, IMAGE_TYPES } from "@/lib/site/image";
 import { isBoldPossible, textInfo } from "@/lib/site/text";
 import type { Site } from "@/lib/site/types";
 import type { Details, Selected } from "./canvas-dom";
 import type { Edit, SectionActions } from "./editor";
 import { IconButton } from "./icon-button";
-import type { ImagePlace } from "./use-image-upload";
+import type { ImagePlace, ImageSource } from "./use-image-upload";
 
 const aligns: [Align, string][] = [
   ["left", "Align left"],
@@ -49,10 +50,10 @@ export function Toolbar({
   /** Opens the panel with everything else about a text's style. */
   onStyle: () => void;
   isUploading: boolean;
-  onImage: (place: ImagePlace, file: File) => void;
+  onImage: (place: ImagePlace, source: ImageSource) => void;
 }) {
   /** What takes the place of the buttons for a moment. */
-  const [step, setStep] = useState<"link" | "describe" | "add" | null>(null);
+  const [step, setStep] = useState<"link" | "describe" | "add" | "address" | null>(null);
   const bar = useRef<HTMLDivElement>(null);
   const done = () => {
     // What had the focus is about to go, and the keyboard would start over at the top of the page.
@@ -92,6 +93,15 @@ export function Toolbar({
             done();
           }}
         />
+      ) : step === "address" ? (
+        <AddressField
+          isNew={kind === "section"}
+          onClose={done}
+          onSave={(address, shape) => {
+            onImage(kind === "section" ? { section: id, shape } : { replace: id }, address);
+            done();
+          }}
+        />
       ) : step === "add" ? (
         <>
           <span className="px-2 text-sm font-medium">Add image</span>
@@ -116,6 +126,9 @@ export function Toolbar({
           >
             Wide
           </FileButton>
+          <IconButton label="Add an image from a web address" onClick={() => setStep("address")}>
+            From URL
+          </IconButton>
           <IconButton icon="close" label="Cancel" onClick={done} />
         </>
       ) : kind === "section" ? (
@@ -193,6 +206,9 @@ export function Toolbar({
               <FileButton icon="image" label="Replace this image" isUploading={isUploading} onFile={(file) => onImage({ replace: id }, file)}>
                 Replace
               </FileButton>
+              <IconButton label="Replace with an image from a web address" off={isUploading} onClick={() => setStep("address")}>
+                From URL
+              </IconButton>
               <IconButton icon="pencil" label="Describe this image for people who can’t see it" onClick={() => setStep("describe")}>
                 Describe
               </IconButton>
@@ -258,6 +274,78 @@ function FileButton({
         }}
       />
     </>
+  );
+}
+
+/** Takes the address of an image on the web. A new image also needs a shape. */
+function AddressField({
+  isNew,
+  onSave,
+  onClose,
+}: {
+  isNew: boolean;
+  onSave: (address: string, shape: ImageShape) => void;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState("");
+  const [wrong, setWrong] = useState(false);
+  const save = (shape: ImageShape) => {
+    const address = imageAddress(text);
+    if (address) onSave(address, shape);
+    else setWrong(true);
+  };
+
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        save("wide");
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        onClose();
+      }}
+      className="flex min-w-0 flex-wrap items-center gap-1"
+    >
+      <input
+        autoFocus
+        type="text"
+        inputMode="url"
+        autoCapitalize="none"
+        autoComplete="off"
+        spellCheck={false}
+        aria-label="Image address"
+        aria-invalid={wrong}
+        aria-describedby={wrong ? "address-problem" : undefined}
+        placeholder="Paste an image URL"
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          setWrong(false);
+        }}
+        className="ph-no-capture h-11 w-60 min-w-0 flex-1 rounded-control border border-line-strong bg-bg px-3 text-base placeholder:text-muted desk:h-8 desk:text-sm"
+      />
+      {isNew ? (
+        <>
+          <IconButton label="Add as a round photo" onClick={() => save("photo")}>
+            Photo
+          </IconButton>
+          <IconButton type="submit" label="Add as a wide image">
+            Wide
+          </IconButton>
+        </>
+      ) : (
+        <IconButton type="submit" icon="check" label="Replace the image" className="text-fg" />
+      )}
+      <IconButton icon="close" label="Cancel" onClick={onClose} />
+      {wrong && (
+        <p id="address-problem" role="alert" className="w-0 min-w-full whitespace-normal px-2 pb-1 text-sm text-fg">
+          Use the address of an image, such as example.com/photo.jpg.
+        </p>
+      )}
+    </form>
   );
 }
 
