@@ -1,9 +1,12 @@
 import { generateText, Output } from "ai";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { z } from "zod";
-import { briefAnswer } from "@/lib/site/build";
+import { briefAnswer, sketchAnswer } from "@/lib/site/build";
 import { samplePortfolio } from "@/lib/site/sample";
-import { modelsFor } from "./models";
+import { modelsFor, type Tier } from "./models";
+
+// The sample takes its time, as a real model does.
+vi.mock("node:timers/promises", () => ({ setTimeout: async () => {} }));
 
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -12,7 +15,7 @@ beforeEach(() => {
 });
 afterEach(() => void vi.unstubAllEnvs());
 
-const names = (tier: "strong" | "fast" = "strong") => modelsFor(tier).map(({ provider, id }) => `${provider}/${id}`);
+const names = (tier: Tier = "strong") => modelsFor(tier).map(({ provider, id }) => `${provider}/${id}`);
 
 test("uses only the providers that have a key", () => {
   expect(names().length).toBeGreaterThan(1);
@@ -22,6 +25,12 @@ test("uses only the providers that have a key", () => {
   vi.stubEnv("GEMINI_API_KEY", "");
   vi.stubEnv("OPENROUTER_API_KEY", "");
   expect(names()).toEqual([]);
+});
+
+test("a sketch never takes one of OpenRouter's few requests", () => {
+  vi.stubEnv("OPENROUTER_API_KEY", "router-key");
+  expect(names("sketch").length).toBeGreaterThan(0);
+  expect(names("sketch").every((name) => name.startsWith("google/"))).toBe(true);
 });
 
 test("takes a list from the environment, where one entry means no fallback", () => {
@@ -77,6 +86,8 @@ test("the sample answers each kind of request in its shape", async () => {
     ask('<target>\n<h1 data-id="a1" class="italic text-xl">Maya</h1>\n</target>'),
   ]);
   expect(briefAnswer.parse(JSON.parse(brief)).sections).toHaveLength(samplePortfolio.sections.length);
+  const sketch = sketchAnswer.parse(JSON.parse(await ask("<request>\nA page\n</request>\n\nNow sketch the page.")));
+  expect(sketch.sections).toHaveLength(samplePortfolio.sections.length);
   expect(section).toContain("Selected work");
   expect(section).not.toContain("data-id");
   expect(JSON.parse(edit).html).toBe('<h1 data-id="a1" class="italic text-xl">Maya</h1>');

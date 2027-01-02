@@ -42,6 +42,18 @@ export const briefAnswer = z.object({
 });
 export type BriefAnswer = z.infer<typeof briefAnswer>;
 
+/** The ways a section can be drawn in the first sketch. */
+const shape = z.enum(["opening", "text", "cards", "list", "columns", "closing"]);
+export type Shape = z.infer<typeof shape>;
+
+/** What a fast model is asked for meanwhile, to show until the brief is there. */
+export const sketchAnswer = briefAnswer.pick({ title: true, theme: true }).extend({
+  sections: z
+    .array(z.object({ name: briefAnswer.shape.sections.element.shape.name, shape: shape.describe("How it is laid out") }))
+    .min(3)
+    .max(8),
+});
+
 const brief = briefAnswer
   .pick({ audience: true, direction: true })
   .extend({
@@ -68,23 +80,29 @@ export const readBuild = (stored: unknown): Build | null => build.safeParse(stor
 
 export const isFinished = ({ brief, done }: Build) => brief !== null && done >= brief.sections.length;
 
+const theme: z.ZodType<Theme> = z.object({
+  colors: z.object({ paper: z.string(), ink: z.string(), accent: z.string() }),
+  fonts: briefAnswer.shape.theme.shape.fonts,
+  corners: briefAnswer.shape.theme.shape.corners,
+  mode: z.enum(["light", "dark"]),
+});
 const site: z.ZodType<Site> = z.object({
-  theme: z.object({
-    colors: z.object({ paper: z.string(), ink: z.string(), accent: z.string() }),
-    fonts: briefAnswer.shape.theme.shape.fonts,
-    corners: briefAnswer.shape.theme.shape.corners,
-    mode: z.enum(["light", "dark"]),
-  }),
+  theme,
   info: z.object({ title: z.string(), description: z.string() }),
   sections: z.array(z.object({ id: z.string(), name: z.string(), hidden: z.boolean(), html: z.string() })),
 });
 /** The page as it is saved, and its revision. `css` covers everything on it. */
 const page = z.object({ build, site, revision: z.number().int(), css: z.string() });
 
+const sketch = sketchAnswer.extend({ theme });
+export type Sketch = z.infer<typeof sketch>;
+
 /** What the server sends while it builds, one line of JSON each. */
 export const buildEvent = z.discriminatedUnion("type", [
   /** What is saved already, before it carries on. The editor may have missed the end of the last try. */
   page.extend({ type: z.literal("resumed"), past: z.array(site) }),
+  /** Something to look at until the brief is saved. It isn't saved itself. */
+  z.object({ type: z.literal("sketch"), sketch }),
   /** One more step is saved. */
   page.extend({ type: z.literal("saved") }),
   z.object({ type: z.literal("done") }),

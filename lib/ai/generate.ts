@@ -79,7 +79,7 @@ type Call<T> = {
 /** For one call, after each model had its turn. Busy spells of OpenRouter's free models last up to half a minute. */
 const MORE_TRIES = 5;
 /** How long to wait for an answer while there is another model to ask. Good ones took up to 30 and 7 seconds. */
-const PATIENCE: Record<Tier, number> = { strong: 40_000, fast: 15_000 };
+const PATIENCE: Record<Tier, number> = { strong: 40_000, fast: 15_000, sketch: 10_000 };
 /** How long to leave a model alone after it failed. An overloaded one gets twice as long each time in a row. */
 const REST = { overloaded: 5 * 60_000, longest: 60 * 60_000, minuteLimit: 60_000, dailyLimit: 60 * 60_000, refused: 5 * 60_000 };
 /** Models that think by default spend most of their tokens and time on it. Our briefs leave little to work out. */

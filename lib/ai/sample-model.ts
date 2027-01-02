@@ -20,6 +20,15 @@ const brief = {
   sections: sections.map(({ name }) => ({ name, purpose: `The sample's ${name}`, layout: "As in the sample" })),
 };
 
+const sketch = {
+  title: info.title,
+  theme: brief.theme,
+  sections: sections.map(({ name }, i) => ({
+    name,
+    shape: i === 0 ? "opening" : i === sections.length - 1 ? "closing" : ["list", "text", "cards"][i % 3],
+  })),
+};
+
 /** Slants the target, or straightens it again. */
 function edit(target: string) {
   const [tag] = target.match(/^<[^>]*>/) ?? [""];
@@ -37,6 +46,7 @@ function answer(prompt: string): string {
   const ours = prompt.replace(/<request>\n[\s\S]*?\n<\/request>/g, "");
   const target = ours.match(/<target>\n([\s\S]*?)\n<\/target>/);
   if (target) return JSON.stringify(edit(target[1].trim()));
+  if (/^Now sketch the page/m.test(ours)) return JSON.stringify(sketch);
   const number = Number(ours.match(/^Now write section (\d+) of/m)?.[1] ?? 0);
   if (number < 1) return JSON.stringify(brief);
   // A page that a real model began can have more sections than the sample.
@@ -49,12 +59,14 @@ export const sampleModel: Model = {
   modelId: "sample",
   supportedUrls: {},
   async doGenerate({ prompt, abortSignal }) {
-    await sleep(1200, undefined, { signal: abortSignal });
     const words = prompt.flatMap(({ role, content }) =>
       role === "user" ? content.map((part) => (part.type === "text" ? part.text : "")) : [],
     );
+    const text = answer(words.join("\n"));
+    // A real brief takes longest too, which is what the sketch is for.
+    await sleep(text === JSON.stringify(brief) ? 6000 : 1200, undefined, { signal: abortSignal });
     return {
-      content: [{ type: "text", text: answer(words.join("\n")) }],
+      content: [{ type: "text", text }],
       finishReason: { unified: "stop", raw: undefined },
       usage: {
         inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },

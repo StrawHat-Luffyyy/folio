@@ -2,7 +2,7 @@ import "server-only";
 import { briefAnswer, type Brief, type BriefAnswer } from "@/lib/site/build";
 import { insertSection, setPageInfo, setTheme } from "@/lib/site/change";
 import { contrast, readableOn } from "@/lib/site/theme";
-import type { Site } from "@/lib/site/types";
+import type { Site, Theme } from "@/lib/site/types";
 import { generate, type Job } from "./generate";
 import { contentRules, quote, taste } from "./rules";
 
@@ -29,11 +29,9 @@ export const askForBrief = (job: Job, prompt: string) =>
     schema: briefAnswer,
   });
 
-/** Gives the page its look and its title, and the sections to come the ids they will have. */
-export function applyBrief(site: Site, answer: BriefAnswer): { site: Site; brief: Brief } {
-  const { theme, title, description, audience, direction } = answer;
+/** Models mix up paper and ink, or pick ones too close to read. */
+export function readableTheme(theme: BriefAnswer["theme"]): Theme {
   const { accent, mode, fonts, corners } = theme;
-  // Models mix these two up, or pick ones too close to read.
   const [ink, paper] = contrast(theme.ink, "#ffffff") > contrast(theme.paper, "#ffffff")
     ? [theme.ink, theme.paper]
     : [theme.paper, theme.ink];
@@ -44,8 +42,13 @@ export function applyBrief(site: Site, answer: BriefAnswer): { site: Site; brief
     : mode === "dark"
       ? { paper: readableOn(page), ink, accent }
       : { paper, ink: readableOn(page), accent };
+  return { colors, mode, fonts, corners };
+}
 
-  const next = setPageInfo(setTheme(site, { colors, mode, fonts, corners }).site, { title, description }).site;
+/** Gives the page its look and its title, and the sections to come the ids they will have. */
+export function applyBrief(site: Site, answer: BriefAnswer): { site: Site; brief: Brief } {
+  const { theme, title, description, audience, direction } = answer;
+  const next = setPageInfo(setTheme(site, readableTheme(theme)).site, { title, description }).site;
 
   // Trying the names in order gives the ids they will get, so a menu can link to them now.
   let trial = next;

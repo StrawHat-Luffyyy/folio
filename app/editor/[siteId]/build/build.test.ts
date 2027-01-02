@@ -132,6 +132,40 @@ describe("a whole build", () => {
   });
 });
 
+describe("the first sketch", () => {
+  const sketch = (theme = {}) =>
+    JSON.stringify({ ...JSON.parse(brief(theme)), sections: names.map((name) => ({ name, shape: "list" })) });
+
+  test("is sent before the brief, in colors that can be read, and isn't saved", async () => {
+    ai.sketch(sketch({ paper: "#888888", ink: "#777777" }));
+    let write: (answer: string) => void = () => {};
+    ai.answer(new Promise<string>((resolve) => (write = resolve)), ...sections);
+    const reader = (await post()).body!.getReader();
+    const first = buildEvent.parse(JSON.parse(new TextDecoder().decode((await reader.read()).value)));
+    if (first.type !== "sketch") throw new Error(`Got ${first.type}`);
+    expect(first.sketch).toMatchObject({ title: "Maya Okafor, engineer", sections: names.map((name) => ({ name })) });
+    const { contrast } = await import("@/lib/site/theme");
+    expect(contrast(first.sketch.theme.colors.ink, first.sketch.theme.colors.paper)).toBeGreaterThan(4.5);
+    expect(await load()).toMatchObject({ revision: 0, build: { brief: null } });
+    write(brief());
+    while (!(await reader.read()).done);
+    expect((await load()).build).toMatchObject({ done: 4 });
+    expect(ai.sent("$ai_generation").map(({ properties }) => properties.$ai_span_name)).toContain("build_sketch");
+    expect(ai.everythingSent).not.toMatch(/Maya|Private|Big type/);
+  });
+
+  test.each<[string, Answer]>([["fails", refusal(400)], ["never comes", "hang"]])("changes nothing when it %s", async (_what, answer) => {
+    ai.sketch(answer);
+    expect(kinds(await build(brief(), ...sections))).toEqual([...Array(5).fill("saved"), "done"]);
+  });
+
+  test("doesn't hide that the brief failed", async () => {
+    ai.sketch(sketch());
+    expect((await build(refusal(400))).at(-1)).toMatchObject({ type: "failed" });
+    expect(await usage()).toMatchObject([{ status: "failed" }]);
+  });
+});
+
 describe("when something goes wrong", () => {
   test("keeps what is finished, and continues with the next section", async () => {
     const day = refusal(429, { quotaId: "RequestsPerDay" });

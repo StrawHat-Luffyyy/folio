@@ -16,11 +16,11 @@ const ideas = {
 };
 
 /** The line that says how far a build is, also shown where the chat isn't open. */
-export function buildWords({ build, status }: BuildState): string {
+export function buildWords({ build, status, sketch }: BuildState): string {
   const { brief, done } = build;
   if (status === "done") return "Your first draft is ready.";
   if (status === "failed") return "The build stopped.";
-  if (!brief) return "Reading your request and writing a design brief…";
+  if (!brief) return sketch ? "Here’s a first sketch. Working out the real design…" : "Reading your request…";
   const next = brief.sections[done];
   return next ? `Writing ${next.name}, ${done + 1} of ${brief.sections.length}…` : "Finishing…";
 }

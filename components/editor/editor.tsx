@@ -10,6 +10,7 @@ import type { Build } from "@/lib/site/build";
 import { deleteSection, setSectionHidden, setTheme, type Change } from "@/lib/site/change";
 import { duplicateSection, setContent, stepSection } from "@/lib/site/edit";
 import type { Site } from "@/lib/site/types";
+import { BuildSketch, sketchOf } from "./build-sketch";
 import { Canvas, type Device } from "./canvas";
 import type { Selected, TextResult } from "./canvas-dom";
 import { buildWords, ChatPanel } from "./chat-panel";
@@ -346,7 +347,7 @@ export function Editor({
           }
         >
           {isEmpty && building && building.status !== "done" && (
-            <BuildStart state={building} isWaiting={chat.isWaiting} onContinue={continueBuild} />
+            <BuildStart state={building} site={site} isWaiting={chat.isWaiting} onContinue={continueBuild} />
           )}
           {isEmpty && (!building || building.status === "done") && (
             <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 bg-bg p-6 text-center">
@@ -437,7 +438,27 @@ export function Editor({
 }
 
 /** Over the page while it is still empty. The phone has no open chat, so the button is here too. */
-function BuildStart({ state, isWaiting, onContinue }: { state: BuildState; isWaiting: boolean; onContinue: () => void }) {
+function BuildStart({
+  state,
+  site,
+  isWaiting,
+  onContinue,
+}: {
+  state: BuildState;
+  site: Site;
+  isWaiting: boolean;
+  onContinue: () => void;
+}) {
+  const sketch = state.status === "building" && sketchOf(state, site);
+  if (sketch) {
+    return (
+      <div className="absolute inset-0 flex flex-col items-center gap-3 bg-bg p-4 desk:p-6 desk:pb-4">
+        <BuildSketch sketch={sketch} />
+        {/* On a phone the line is under the page already. */}
+        <p className="animate-pulse text-sm text-soft max-desk:hidden">{buildWords(state)}</p>
+      </div>
+    );
+  }
   return (
     <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 bg-bg p-6 text-center">
       <h2 className={`text-heading ${state.status === "building" ? "animate-pulse" : ""}`}>

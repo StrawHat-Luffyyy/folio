@@ -1,12 +1,14 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { reportError } from "@/lib/analytics/client";
-import { buildEvent, isFinished, type Build, type BuildEvent } from "@/lib/site/build";
+import { buildEvent, isFinished, type Build, type BuildEvent, type Sketch } from "@/lib/site/build";
 
 type Saved = Extract<BuildEvent, { type: "saved" }>;
 type Resumed = Extract<BuildEvent, { type: "resumed" }>;
 
 export type BuildState = {
   build: Build;
+  /** A first idea of the page, until the brief is there. */
+  sketch?: Sketch;
   status: "building" | "failed" | "done";
   /** Why it stopped. */
   message?: string;
@@ -77,12 +79,16 @@ export function useBuild(
           end();
           return;
         }
+        if (event.type === "sketch") {
+          setState((now) => now && { ...now, sketch: event.sketch });
+          continue;
+        }
         if (event.type === "resumed") resume(event);
         else {
           step(event, isFirst);
           isFirst = false;
         }
-        setState({ build: event.build, status: "building" });
+        setState((now) => ({ build: event.build, sketch: now?.sketch, status: "building" }));
       }
       lose();
     }

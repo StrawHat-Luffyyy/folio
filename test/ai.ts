@@ -14,12 +14,12 @@ process.env.NEXT_PUBLIC_POSTHOG_HOST = "http://localhost:1";
 /** Text, an error to throw, an early end, or something that takes until it is aborted. */
 export type Answer = string | Error | { text: string; finish: "length" | "content-filter" } | "hang";
 
-const state = { answers: [] as (Answer | Promise<Answer>)[], tiers: [] as string[], sent: [] as Sent[], ready: true, others: [] as string[], held: Promise.resolve() };
+const state = { answers: [] as (Answer | Promise<Answer>)[], tiers: [] as string[], sent: [] as Sent[], sketch: undefined as Answer | undefined, ready: true, others: [] as string[], held: Promise.resolve() };
 type Sent = { event: string; distinctId: string; properties: Record<string, unknown> };
 
-const model = new MockLanguageModelV4({
+const modelWith = (next: () => Answer | Promise<Answer> | undefined) => new MockLanguageModelV4({
   doGenerate: async ({ abortSignal }) => {
-    const answer = await state.answers.shift();
+    const answer = await next();
     if (answer === undefined) throw new Error("The test gave no answer for this call.");
     if (answer instanceof Error) throw answer;
     if (answer === "hang") {
@@ -39,9 +39,12 @@ const model = new MockLanguageModelV4({
     };
   },
 });
+const model = modelWith(() => state.answers.shift());
+const sketcher = modelWith(() => state.sketch);
 
 export const models = {
   modelsFor(tier: string) {
+    if (tier === "sketch") return state.sketch ? [{ model: sketcher, id: "test-sketch", provider: "test" }] : [];
     state.tiers.push(tier);
     const ids = [`test-${tier}`, ...state.others];
     return state.ready ? ids.map((id) => ({ model, id, provider: "test", price: { input: 1e-6, output: 2e-6 } })) : [];
@@ -63,6 +66,8 @@ export const posthog = {
 export const ai = {
   /** What the next calls get, in order. A promise is an answer that comes later. */
   answer: (...answers: (Answer | Promise<Answer>)[]) => void state.answers.push(...answers),
+  /** What a build's sketch is. Without this there is none. */
+  sketch: (answer: Answer) => void (state.sketch = answer),
   /** More models to turn to after the first. None unless a test adds them. */
   addModels: (...ids: string[]) => void state.others.push(...ids),
   /** Traces don't arrive before this does. */
@@ -82,7 +87,7 @@ export const ai = {
     return JSON.stringify(state.sent);
   },
   reset() {
-    Object.assign(state, { answers: [], tiers: [], sent: [], ready: true, others: [], held: Promise.resolve() });
+    Object.assign(state, { answers: [], tiers: [], sent: [], sketch: undefined, ready: true, others: [], held: Promise.resolve() });
     model.doGenerateCalls.length = 0;
     vi.spyOn(console, "error").mockImplementation(() => {});
   },

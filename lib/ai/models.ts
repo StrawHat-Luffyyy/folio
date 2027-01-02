@@ -11,8 +11,11 @@ import { sampleModel } from "./sample-model";
  * Everything in `defaults` is free. Never add a paid model without asking.
  */
 
-/** `strong` writes the brief, which decides how good a page looks. `fast` writes its sections and makes chat edits. */
-export type Tier = "strong" | "fast";
+/**
+ * `strong` writes the brief, which decides how good a page looks. `fast` writes its sections and makes
+ * chat edits. `sketch` draws what people look at while they wait for the brief.
+ */
+export type Tier = "strong" | "fast" | "sketch";
 
 type Provider = {
   keyName: string;
@@ -75,6 +78,8 @@ const defaults: Record<Tier, string> = {
   strong:
     "google/gemini-helium, openrouter/prime-intellect/intellect-4:free, google/gemini-3.5-flash-lite, google/gemini-3.1-flash-lite, openrouter/z-ai/glm-5.3:free",
   fast: "google/gemini-3.5-flash-lite, google/gemini-3.1-flash-lite, openrouter/prime-intellect/intellect-4:free, openrouter/z-ai/glm-5.3:free",
+  // Nothing depends on it, so it never takes one of OpenRouter's few requests.
+  sketch: "google/gemini-3.5-flash-lite, google/gemini-3.1-flash-lite",
 };
 
 /** US dollars for one token. */
@@ -101,13 +106,13 @@ export function modelsFor(tier: Tier): ChosenModel[] {
     if (process.env.NODE_ENV !== "production") return [{ model: sampleModel, id: "sample", provider: "sample" }];
     console.error("AI_PROVIDER=sample is only for development. Using the real models.");
   }
-  const chosen = tier === "strong" ? process.env.AI_MODEL_STRONG : process.env.AI_MODEL_FAST;
-  const models = (chosen || defaults[tier])
+  const wanted = { strong: process.env.AI_MODEL_STRONG, fast: process.env.AI_MODEL_FAST, sketch: undefined };
+  const models = (wanted[tier] || defaults[tier])
     .split(",")
     .map((entry) => entry.trim())
     .filter(Boolean)
     .flatMap((entry) => find(entry) ?? []);
-  if (models.length === 0) {
+  if (models.length === 0 && tier !== "sketch") {
     console.error("No AI model is set up. Add GEMINI_API_KEY to .env.local, as .env.example shows.");
   }
   return models;

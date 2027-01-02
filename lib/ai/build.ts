@@ -7,6 +7,7 @@ import { SiteError, type Site } from "@/lib/site/types";
 import { applyBrief, askForBrief } from "./brief";
 import { AiError, timeLimit } from "./generate";
 import { addSection } from "./section";
+import { askForSketch } from "./sketch";
 
 /** The route may take 300 seconds. What isn't done by now, Continue does. */
 const LIMIT = 250_000;
@@ -61,6 +62,9 @@ export async function* runBuild({
   const job = { userId, siteId, requestId, signal: limit.signal };
   const before = { ms: build.activeMs, at: performance.now() };
   let step: Site | undefined;
+  // The sketch is only worth having until the brief is there.
+  const enough = new AbortController();
+  let sketching: ReturnType<typeof askForSketch> | undefined;
 
   async function save(next: Site, progress: Partial<Build>): Promise<BuildEvent> {
     const activeMs = Math.round(before.ms + performance.now() - before.at);
@@ -84,7 +88,14 @@ export async function* runBuild({
     step = past.length > 0 ? site : undefined;
     if (build.brief) yield await resumed();
     else {
-      const { output, isFallback } = await askForBrief(job, build.prompt);
+      const asked = askForBrief(job, build.prompt);
+      sketching = askForSketch({ ...job, signal: enough.signal }, build.prompt);
+      const sketch = await Promise.race([asked.then(() => null), sketching.catch(() => null)]);
+      // It can fail while the sketch is being sent. That is for the next line to find out.
+      asked.catch(() => {});
+      if (sketch) yield { type: "sketch", sketch };
+      const { output, isFallback } = await asked;
+      enough.abort();
       const { site: styled, brief } = applyBrief(site, output);
       yield await save(styled, { brief, usedFallback: isFallback });
     }
@@ -118,6 +129,8 @@ export async function* runBuild({
   } finally {
     // Also when nobody is listening any more. The next Continue can then take it up at once.
     limit.clear();
+    enough.abort();
+    await sketching?.catch(() => {});
     if (!isFinished(build)) await finishRequest(userId, requestId, "failed");
     await tracesSent(requestId);
   }
