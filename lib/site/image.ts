@@ -14,6 +14,8 @@ export const imageProblems = {
   type: "That file type doesn’t work here. Use a JPG, PNG or WebP.",
   size: "That image is over 4 MB. Choose a smaller one.",
   unreadable: "That image couldn’t be read. Try saving it again or use another one.",
+  address: "We couldn’t get an image from that address. Save it to your device and upload it instead.",
+  page: "That address opens a web page, not an image. Right-click the image and choose “Copy image address”.",
   failed: "Your image couldn’t be uploaded. Try again in a moment.",
   today: "You’ve uploaded 100 images in the last 24 hours. Try again tomorrow.",
   full: "This site has 60 images already. The ones you stopped using make room after a day.",
@@ -31,6 +33,30 @@ export function isImage(bytes: Uint8Array): boolean {
     // RIFF, the file's length, WEBP
     (has(0, 0x52, 0x49, 0x46, 0x46) && has(8, 0x57, 0x45, 0x42, 0x50))
   );
+}
+
+/** What the body of a request is when it's the address of an image, and not the image itself. */
+export const ADDRESS_TYPE = "text/uri-list";
+
+const MAX_ADDRESS = 4000;
+
+/**
+ * The address to get an image from, or null if it isn't one we'd ask. Only public names on the
+ * normal port, and always encrypted. Where a name leads is checked in image-download.ts.
+ */
+export function imageAddress(typed: string): string | null {
+  const text = typed.trim();
+  if (text.length > MAX_ADDRESS) return null;
+  const full = /^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text.replace(/^\/\//, "")}`;
+  if (!URL.canParse(full)) return null;
+  const url = new URL(full);
+  if (!["http:", "https:"].includes(url.protocol) || url.port || url.username || url.password) return null;
+  // Whatever way an IP address is written, `URL` turns it into four numbers or puts it in brackets.
+  if (!url.hostname.includes(".") || /^[\d.]+$|^\[/.test(url.hostname)) return null;
+  url.protocol = "https:";
+  url.hash = "";
+  // Encoding can make it longer. What is returned here has to pass when it is checked again.
+  return url.href.length > MAX_ADDRESS ? null : url.href;
 }
 
 /** Where our uploads are, or null without a Blob store. next.config.ts works out the host. */

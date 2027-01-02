@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { reportError } from "@/lib/analytics/client";
 import { addImage, findImage, replaceImage, type ImageShape } from "@/lib/site/edit";
-import { imageProblems, isImage, MAX_UPLOAD, uploadAnswer, type UploadedImage } from "@/lib/site/image";
+import { ADDRESS_TYPE, imageProblems, isImage, MAX_UPLOAD, uploadAnswer, type UploadedImage } from "@/lib/site/image";
 import type { Selected } from "./canvas-dom";
 import type { Edit } from "./editor";
 import { finishTyping } from "./open-sites";
@@ -9,6 +9,9 @@ import type { Message } from "./toast";
 
 /** What an uploaded image is for: to take another's place, or as a new one in a section. */
 export type ImagePlace = { replace: string } | { section: string; shape: ImageShape };
+
+/** An image on this device, or the address of one on the web. */
+export type ImageSource = File | string;
 
 /** Uploads an image and puts it on the page as one edit. One at a time, so each has its own undo step. */
 export function useImageUpload(
@@ -30,22 +33,26 @@ export function useImageUpload(
     latest.current = options;
   });
 
-  async function upload(place: ImagePlace, file: File) {
+  async function upload(place: ImagePlace, source: ImageSource) {
     const say = (text: string) => latest.current.onMessage({ text, canUndo: false });
     if (running.current) return say("Wait until the other image is uploaded.");
     const stop = new AbortController();
     running.current = stop;
     setUploading(true);
     try {
-      // The server checks both again. Here it saves sending a file that can't be used.
-      if (!isImage(new Uint8Array(await file.slice(0, 16).arrayBuffer()))) return say(imageProblems.type);
-      if (file.size > MAX_UPLOAD) return say(imageProblems.size);
-      latest.current.onMessage({ text: "Uploading your image…", canUndo: false, stays: true });
+      const isAddress = typeof source === "string";
+      if (!isAddress) {
+        // The server checks both again. Here it saves sending a file that can't be used.
+        if (!isImage(new Uint8Array(await source.slice(0, 16).arrayBuffer()))) return say(imageProblems.type);
+        if (source.size > MAX_UPLOAD) return say(imageProblems.size);
+      }
+      const text = isAddress ? "Getting your image…" : "Uploading your image…";
+      latest.current.onMessage({ text, canUndo: false, stays: true });
 
       const response = await fetch(`/editor/${siteId}/image`, {
         method: "POST",
-        headers: { "Content-Type": file.type || "application/octet-stream" },
-        body: file,
+        headers: { "Content-Type": isAddress ? ADDRESS_TYPE : source.type || "application/octet-stream" },
+        body: source,
         signal: stop.signal,
       });
       if (response.status === 401) return say(imageProblems.signedOut);
