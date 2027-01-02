@@ -27,6 +27,8 @@ export type AnalyticsEvents = {
     model: string;
     /** The first-draft-model variant, or null when the build wasn't in the experiment. */
     variant: ModelVariant | null;
+    /** True if the first choice of model couldn't write all of it. Leave these out of the experiment. */
+    used_fallback: boolean;
     duration_ms: number;
   };
   site_edited: {

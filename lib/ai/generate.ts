@@ -2,11 +2,11 @@ import "server-only";
 import { APICallError, generateText, NoObjectGeneratedError, Output, TypeValidationError, type LanguageModelUsage } from "ai";
 import { z } from "zod";
 import { traceGeneration } from "@/lib/analytics/server";
-import { chooseModel, type Tier } from "./models";
+import { modelsFor, type ChosenModel, type Tier } from "./models";
 
 /*
  * The only place a model is called. Each attempt is traced in PostHog, also the ones that fail.
- * When a model can't answer, this says so. It never turns to another model, which could cost money.
+ * When a model can't answer, the next one in its tier is asked. models.ts sees to it that all are free.
  */
 
 const messages = {
@@ -72,12 +72,16 @@ type Call<T> = {
   prompt: string;
   /** The answer's shape. Without it the answer is plain text. */
   schema?: z.ZodType<T>;
+  /** For the last model left. With another one to turn to, it's `PATIENCE`. */
   timeoutMs?: number;
 };
 
-const MAX_RETRIES = 2;
-/** A timeout has already taken its time and a request from the daily limit, so it gets one more try. */
-const MAX_TIMEOUT_RETRIES = 1;
+/** For one call, unless there are more models than that. Each gets its turn. */
+const MAX_ATTEMPTS = 4;
+/** How long to wait for an answer while there is another model to ask. Good ones took up to 30 and 7 seconds. */
+const PATIENCE: Record<Tier, number> = { strong: 40_000, fast: 15_000 };
+/** How long to leave a model alone after it failed. An overloaded one gets twice as long each time in a row. */
+const REST = { overloaded: 5 * 60_000, longest: 60 * 60_000, minuteLimit: 60_000, dailyLimit: 60 * 60_000, refused: 5 * 60_000 };
 /** Models that think by default spend most of their tokens and time on it. Our briefs leave little to work out. */
 const reasoning: Partial<Record<Tier, "low">> = { strong: "low" };
 /** A limit that takes longer to lift is the user's to wait for, not the request's. */
@@ -87,37 +91,108 @@ const MAX_OUTPUT_TOKENS = 16_000;
 export async function generate(call: Call<string> & { schema?: undefined }): Promise<Answer<string>>;
 export async function generate<T>(call: Call<T> & { schema: z.ZodType<T> }): Promise<Answer<T>>;
 export async function generate<T>(call: Call<T>): Promise<Answer<T | string>> {
-  for (let retries = 0; ; retries++) {
+  const models = modelsFor(call.tier);
+  if (models.length === 0) throw new AiError("not-set-up");
+  /** What went wrong in this call, and from when each model may be asked again. */
+  const failed = new Map<ChosenModel, { reason: AiFailure; again: number }>();
+
+  for (let number = 1; ; number++) {
+    const next = number <= Math.max(MAX_ATTEMPTS, models.length) ? pick(models, failed) : null;
+    if (!next) throw new AiError(overall(models, failed));
+    await wait(next.at - Date.now(), call.job.signal);
+    const { chosen, hasOther } = next;
+    const isTwice = failed.has(chosen);
     try {
-      return await attempt(call);
+      const answer = await attempt(call, chosen, { number, hasOther });
+      rests.delete(keyOf(chosen));
+      return { ...answer, isFallback: chosen !== models[0] };
     } catch (error) {
       if (!(error instanceof Failed)) throw error;
-      const { retryIn } = error;
-      const most = error.reason.reason === "timeout" ? MAX_TIMEOUT_RETRIES : MAX_RETRIES;
-      if (retryIn === null || retries >= most) throw error.reason;
-      await wait(retryIn * (error.isHinted ? 1 : 2 ** retries), call.job.signal);
+      const { reason, rest, retryIn } = error;
+      if (reason.reason === "stopped" || reason.reason === "blocked" || call.job.signal?.aborted) throw reason;
+      const now = Date.now();
+      if (rest) {
+        const key = rest.forAll ? chosen.provider : keyOf(chosen);
+        // Calls at the same time fail together, which counts as once.
+        const last = rests.get(key);
+        const inARow = rest.isFirm ? 0 : last && last.until > now ? last.inARow : (last?.inARow ?? 0) + 1;
+        const ms = inARow > 1 ? Math.min(rest.ms * 2 ** (inARow - 1), REST.longest) : rest.ms;
+        rests.set(key, { until: now + ms, isFirm: rest.isFirm, reason: reason.reason, inARow });
+      }
+      // A second timeout has taken enough of everyone's time.
+      const isOver = retryIn === null || (isTwice && reason.reason === "timeout");
+      failed.set(chosen, { reason: reason.reason, again: isOver ? Infinity : now + retryIn * 2 ** (number - 1) });
     }
   }
 }
 
-export type Answer<T> = { output: T; model: string };
+/** `isFallback` if it isn't from the tier's first model. */
+export type Answer<T> = { output: T; model: string; isFallback: boolean };
 
-/** One attempt that failed, and how long to wait before the next. Null if that wouldn't help. */
+/**
+ * Models that failed lately, and until when others go first. A firm rest is a limit: asking sooner is
+ * no use. Kept in memory, since another server finds out for the price of one refused request.
+ */
+export const rests = new Map<string, { until: number; isFirm: boolean; reason: AiFailure; inARow: number }>();
+const keyOf = ({ provider, id }: ChosenModel) => `${provider}/${id}`;
+
+function restOf(chosen: ChosenModel) {
+  const now = Date.now();
+  const current = [rests.get(chosen.provider), rests.get(keyOf(chosen))].filter((rest) => rest && rest.until > now);
+  return current.find((rest) => rest?.isFirm) ?? current[0];
+}
+
+type Failures = Map<ChosenModel, { reason: AiFailure; again: number }>;
+
+/** The model to ask next and when, or null if none could answer soon. */
+function pick(models: ChosenModel[], failed: Failures): { chosen: ChosenModel; at: number; hasOther: boolean } | null {
+  const fresh = models.filter((model) => !failed.has(model) && !restOf(model));
+  if (fresh.length > 0) return { chosen: fresh[0], at: 0, hasOther: fresh.length > 1 };
+  // All of them failed lately. Ask the one that can be asked first.
+  const [soonest] = models
+    .map((chosen) => {
+      const rest = restOf(chosen);
+      return { chosen, at: Math.max(failed.get(chosen)?.again ?? 0, rest?.isFirm ? rest.until : 0), hasOther: false };
+    })
+    .toSorted((a, b) => a.at - b.at);
+  return soonest.at - Date.now() <= LONGEST_WAIT ? soonest : null;
+}
+
+/** What to say when no model could answer. */
+function overall(models: ChosenModel[], failed: Failures): AiFailure {
+  const reasons = models.flatMap((model) => failed.get(model)?.reason ?? restOf(model)?.reason ?? []);
+  if (new Set(reasons).size === 1) return reasons[0];
+  // It's only over for today when that goes for all of them.
+  return reasons.some((reason) => reason === "busy" || reason === "daily-limit") ? "busy" : (reasons.at(-1) ?? "failed");
+}
+
+type Rest = {
+  ms: number;
+  /** Asking sooner is no use. */
+  isFirm: boolean;
+  /** It goes for all of the provider's models. */
+  forAll?: boolean;
+};
+
+/** One attempt that failed. */
 class Failed extends Error {
   constructor(
     readonly reason: AiError,
+    /** When the same model may be asked again if there is no other. Null if that wouldn't help. */
     readonly retryIn: number | null,
-    readonly isHinted = false,
+    readonly rest?: Rest,
   ) {
     super(reason.message);
   }
 }
 
-async function attempt<T>(call: Call<T>): Promise<Answer<T | string>> {
+async function attempt<T>(
+  call: Call<T>,
+  chosen: ChosenModel,
+  { number, hasOther }: { number: number; hasOther: boolean },
+): Promise<{ output: T | string; model: string }> {
   const { job, name, tier, instructions, prompt, schema, timeoutMs = 90_000 } = call;
   if (job.signal?.aborted) throw whyStopped(job.signal);
-  const chosen = chooseModel(tier);
-  if (!chosen) throw new AiError("not-set-up");
 
   // Not `AbortSignal.any`, which can be garbage collected while the model is still working.
   const stop = new AbortController();
@@ -126,7 +201,7 @@ async function attempt<T>(call: Call<T>): Promise<Answer<T | string>> {
   const timer = setTimeout(() => {
     isLate = true;
     abort();
-  }, timeoutMs);
+  }, hasOther ? Math.min(PATIENCE[tier], timeoutMs) : timeoutMs);
   job.signal?.addEventListener("abort", abort, { once: true });
   const started = performance.now();
   let usage: LanguageModelUsage | undefined;
@@ -161,11 +236,12 @@ async function attempt<T>(call: Call<T>): Promise<Answer<T | string>> {
   } finally {
     clearTimeout(timer);
     job.signal?.removeEventListener("abort", abort);
-    await traceGeneration({
+    traceGeneration({
       userId: job.userId,
       siteId: job.siteId,
       traceId: job.requestId,
       name,
+      attempt: number,
       provider: chosen.provider,
       model: chosen.id,
       price: chosen.price,
@@ -188,29 +264,36 @@ function misfits(cause: unknown): string {
 
 function explain(error: unknown, { signal, isLate }: { signal?: AbortSignal; isLate: boolean }): Failed {
   if (signal?.aborted) return new Failed(whyStopped(signal), null);
-  if (isLate) return new Failed(new AiError("timeout"), 0);
+  const overloaded: Rest = { ms: REST.overloaded, isFirm: false };
+  if (isLate) return new Failed(new AiError("timeout"), 0, overloaded);
   if (error instanceof AiError) return new Failed(error, null);
   if (NoObjectGeneratedError.isInstance(error)) return new Failed(new AiError("unusable"), 0);
-  if (!APICallError.isInstance(error)) return new Failed(new AiError("failed"), 1000);
+  if (!APICallError.isInstance(error)) return new Failed(new AiError("failed"), 1000, overloaded);
 
   const { statusCode: status, responseBody = "" } = error;
   if (status === 429) {
-    // Google says which limit it was only in the body. Its daily ones come with a short wait too.
-    if (/per_?day/i.test(responseBody)) return new Failed(new AiError("daily-limit", status), null);
+    // Which limit it was is only in the body. Google's daily ones come with a short wait too.
+    const forAll = /free-models-per/i.test(responseBody);
+    if (/per[-_]?day/i.test(responseBody)) {
+      return new Failed(new AiError("daily-limit", status), 0, { ms: REST.dailyLimit, isFirm: true, forAll });
+    }
     const seconds = responseBody.match(/"retryDelay":\s*"([\d.]+)s"/)?.[1] ?? error.responseHeaders?.["retry-after"];
     const hint = seconds ? Number(seconds) * 1000 : NaN;
-    if (!Number.isFinite(hint)) return new Failed(new AiError("busy", status), 5000);
-    return new Failed(new AiError("busy", status), hint <= LONGEST_WAIT ? hint : null, true);
+    if (Number.isFinite(hint)) return new Failed(new AiError("busy", status), 0, { ms: hint, isFirm: true, forAll });
+    return new Failed(new AiError("busy", status), 5000, { ms: REST.minuteLimit, isFirm: false, forAll });
   }
   if (status === undefined || status >= 500) {
-    return new Failed(new AiError(status === 503 ? "busy" : "failed", status), 1000);
+    return new Failed(new AiError(status === 503 ? "busy" : "failed", status), 1000, overloaded);
   }
   // A wrong key, model name or request. Our fault, so it's for the logs and not for the user.
   console.error(`The AI provider refused a request with status ${status}: ${error.message}`);
-  return new Failed(new AiError(status === 401 || status === 403 ? "not-set-up" : "failed", status), null);
+  // A bad request may be only this one's problem, so others can still ask the model.
+  const rest = status === 400 ? undefined : { ms: REST.refused, isFirm: true };
+  return new Failed(new AiError(status === 401 || status === 403 ? "not-set-up" : "failed", status), null, rest);
 }
 
 function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const stop = () => {
       clearTimeout(timer);

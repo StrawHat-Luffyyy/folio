@@ -56,6 +56,8 @@ const build = z.object({
   brief: brief.nullable(),
   /** How many of the brief's sections are on the page. */
   done: z.number().int().min(0),
+  /** Whether another model than the first choice wrote any of it. Older builds don't say. */
+  usedFallback: z.boolean().optional(),
   /** Time spent building, without the breaks in between. */
   activeMs: z.number().min(0),
 });

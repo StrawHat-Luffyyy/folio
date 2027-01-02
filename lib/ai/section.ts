@@ -2,7 +2,7 @@ import "server-only";
 import type { Brief } from "@/lib/site/build";
 import { insertSection } from "@/lib/site/change";
 import { SiteError, type Site } from "@/lib/site/types";
-import { AiError, generate, type Job } from "./generate";
+import { AiError, generate, type Answer, type Job } from "./generate";
 import { contentRules, htmlRules, pageSoFar, quote, taste } from "./rules";
 
 const instructions = (site: Site) => `You are the designer of Folio, which makes one-page websites. You write one section at a time, following a brief.
@@ -22,7 +22,7 @@ const describe = ({ id, name, purpose, layout }: Brief["sections"][number]) =>
 export async function addSection(
   job: Job,
   { site, prompt, brief, index }: { site: Site; prompt: string; brief: Brief; index: number },
-): Promise<{ site: Site; model: string }> {
+): Promise<{ site: Site; model: string; isFallback: boolean }> {
   const section = brief.sections[index];
   const request = [
     quote("request", prompt),
@@ -36,11 +36,11 @@ export async function addSection(
     .join("\n\n");
 
   const ask = (name: string, extra = "") =>
-    generate({ job, name, tier: "strong", instructions: instructions(site), prompt: request + extra });
+    generate({ job, name, tier: "fast", instructions: instructions(site), prompt: request + extra });
 
   const first = await ask("build_section");
   const draft = tryHtml(site, section, first.output);
-  if (draft.site && draft.problems.length === 0) return { site: draft.site, model: first.model };
+  if (draft.site && draft.problems.length === 0) return result(draft.site, first);
 
   const problems = draft.problems.map((problem) => `- ${problem}`).join("\n");
   try {
@@ -50,14 +50,16 @@ export async function addSection(
     );
     const repaired = tryHtml(site, section, second.output);
     const isBetter = repaired.site && (!draft.site || repaired.problems.length <= draft.problems.length);
-    if (isBetter && repaired.site) return { site: repaired.site, model: second.model };
+    if (isBetter && repaired.site) return result(repaired.site, second);
   } catch (error) {
     // The first try can be shown, with what wasn't allowed taken out.
     if (!draft.site || !(error instanceof AiError) || error.reason === "stopped") throw error;
   }
   if (!draft.site) throw new AiError("unusable");
-  return { site: draft.site, model: first.model };
+  return result(draft.site, first);
 }
+
+const result = (site: Site, { model, isFallback }: Answer<string>) => ({ site, model, isFallback });
 
 /** Puts the HTML through the filter. Without a site there is nothing worth showing. */
 function tryHtml(site: Site, { id, name }: { id: string; name: string }, answer: string): { site: Site | null; problems: string[] } {

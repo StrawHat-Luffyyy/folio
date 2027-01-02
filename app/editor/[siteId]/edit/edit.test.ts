@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { rests } from "@/lib/ai/generate";
 import { database } from "@/lib/db";
 import { editState, putHtml, targetHtml, type EditAnswer, type Target } from "@/lib/site/ask";
 import { createAutosave, type Autosave } from "@/lib/site/autosave";
@@ -32,6 +33,7 @@ let maya: string;
 let siteId: string;
 beforeEach(async () => {
   ai.reset();
+  rests.clear();
   maya = signedIn = `user_${randomUUID()}`;
   siteId = await createSite(maya, page);
 });

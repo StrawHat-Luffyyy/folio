@@ -3,7 +3,7 @@ import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { editTarget } from "@/lib/ai/edit";
 import { AiError } from "@/lib/ai/generate";
-import { reportServerError } from "@/lib/analytics/server";
+import { reportServerError, tracesSent } from "@/lib/analytics/server";
 import { MAX_REQUEST, targetShape, type EditAnswer } from "@/lib/site/ask";
 import { canvasCss } from "@/lib/site/render";
 import { finishRequest, getSite, reserveRequest } from "@/lib/site/store";
@@ -57,6 +57,6 @@ export async function POST(request: Request, { params }: RouteContext<"/editor/[
       problem: isExpected ? error.message : "Something went wrong. Try again in a moment.",
     });
   } finally {
-    await finishRequest(userId, requestId, outcome);
+    await Promise.all([finishRequest(userId, requestId, outcome), tracesSent()]);
   }
 }

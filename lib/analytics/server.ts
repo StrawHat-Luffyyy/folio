@@ -69,6 +69,8 @@ export type Generation = {
   /** One build or edit. All of its calls share it. */
   traceId: string;
   name: string;
+  /** 1, or more when other models or tries failed before it. */
+  attempt: number;
   provider: string;
   model: string;
   /** US dollars for one token, when we know them. */
@@ -83,11 +85,23 @@ export type Generation = {
   status?: number;
 };
 
+/** Traces on their way to PostHog. */
+const sending = new Set<Promise<void>>();
+
 /**
  * Traces one call to a model in PostHog's LLM analytics. It has no field for what was asked or
- * answered, so that text can't end up there.
+ * answered, so that text can't end up there. It doesn't hold up the build or edit, which has to
+ * wait for `tracesSent` before it ends.
  */
-export async function traceGeneration(call: Generation) {
+export function traceGeneration(call: Generation) {
+  const trace = sendTrace(call).finally(() => sending.delete(trace));
+  sending.add(trace);
+}
+
+/** A serverless function can freeze after its response, and what wasn't sent by then is lost. */
+export const tracesSent = () => Promise.all(sending);
+
+async function sendTrace(call: Generation) {
   try {
     await getPostHogServer()?.captureAiImmediate({
       distinctId: call.userId,
@@ -96,6 +110,7 @@ export async function traceGeneration(call: Generation) {
         site_id: call.siteId,
         $ai_trace_id: call.traceId,
         $ai_span_name: call.name,
+        attempt: call.attempt,
         $ai_provider: call.provider,
         $ai_model: call.model,
         $ai_latency: call.latencyMs / 1000,

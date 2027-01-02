@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { runBuild } from "@/lib/ai/build";
+import { rests } from "@/lib/ai/generate";
 import { database } from "@/lib/db";
 import { buildEvent, type BuildEvent } from "@/lib/site/build";
 import { deleteSection, setTheme } from "@/lib/site/change";
@@ -34,6 +35,7 @@ let maya: string;
 let siteId: string;
 beforeEach(async () => {
   ai.reset();
+  rests.clear();
   maya = signedIn = `user_${randomUUID()}`;
   siteId = await createBuild(maya, "Private prompt about Maya");
 });
@@ -112,7 +114,7 @@ describe("a whole build", () => {
     expect(kinds(await build())).toEqual(["resumed", "done"]);
     expect(await usage()).toMatchObject([{ status: "completed", kind: "build", month: expect.stringMatching(/^\d{4}-\d\d$/) }]);
     expect(ai.sent("site_generated")).toMatchObject([
-      { distinctId: maya, properties: { site_id: siteId, start: "prompt", model: "test-strong", variant: null, duration_ms: expect.any(Number) } },
+      { distinctId: maya, properties: { site_id: siteId, start: "prompt", model: "test-fast", variant: null, used_fallback: false, duration_ms: expect.any(Number) } },
     ]);
     expect(ai.sent("$ai_generation")).toHaveLength(5);
     expect(ai.everythingSent).not.toMatch(/Maya|Private|Big type/);
@@ -139,10 +141,36 @@ describe("when something goes wrong", () => {
     expect(await usage()).toMatchObject([{ status: "failed" }]);
     expect(ai.sent("site_generated")).toHaveLength(0);
 
+    // An hour later, or with more models.
+    rests.clear();
     expect(kinds(await build(sections[2], sections[3]))).toEqual(["resumed", "saved", "saved", "done"]);
     expect((await load()).site.sections.map(({ id }) => id)).toEqual(["intro", "work", "about", "contact"]);
     expect(await usage()).toMatchObject([{ status: "completed" }]);
     expect(ai.sent("site_generated")).toHaveLength(1);
+  });
+
+  test("another model takes over halfway, and every section is saved", async () => {
+    ai.addModels("second");
+    const events = await build(brief(), sections[0], refusal(503), ...sections.slice(1));
+    expect(kinds(events)).toEqual([...Array(5).fill("saved"), "done"]);
+    expect((await load()).site.sections.map(({ id }) => id)).toEqual(["intro", "work", "about", "contact"]);
+    expect(ai.sent("$ai_generation").map(({ properties }) => properties.$ai_model)).toEqual([
+      "test-strong", "test-fast", "test-fast", "second", "second", "second",
+    ]);
+    expect(ai.sent("site_generated")).toMatchObject([{ properties: { model: "second", used_fallback: true } }]);
+  });
+
+  test("its traces don't hold it up, but are sent before it ends", async () => {
+    let arrive = () => {};
+    ai.holdTraces(new Promise<void>((resolve) => (arrive = resolve)));
+    ai.answer(brief(), ...sections);
+    let hasEnded = false;
+    const text = post().then((response) => response.text()).finally(() => (hasEnded = true));
+    await vi.waitFor(() => expect(ai.sent("site_generated")).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(hasEnded).toBe(false);
+    arrive();
+    expect(await text).toContain('"done"');
   });
 
   test("continuing after hand edits keeps them, as one step to undo", async () => {
@@ -184,11 +212,17 @@ describe("when something goes wrong", () => {
   test("stops in time to say so, and can be continued", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
-      ai.answer(brief(), sections[0], "hang", "hang", "hang");
+      ai.addModels(...Array.from({ length: 17 }, (_, index) => `other-${index}`));
+      ai.answer(brief(), sections[0], ...Array<"hang">(17).fill("hang"), "never asked");
       const text = post().then((response) => response.text());
-      await vi.waitFor(() => expect(ai.calls).toHaveLength(3));
-      // Each model call gives up after 90 seconds, so this one is stopped by the limit for the whole build.
-      for (let second = 0; second < 300; second += 10) await vi.advanceTimersByTimeAsync(10_000);
+      // 16 models get 15 seconds each. There is time for more, but the whole build stops at 250.
+      for (let calls = 3; calls < 19; calls++) {
+        await vi.waitFor(() => expect(ai.calls).toHaveLength(calls));
+        await vi.advanceTimersByTimeAsync(15_000);
+      }
+      await vi.waitFor(() => expect(ai.calls).toHaveLength(19));
+      await vi.advanceTimersByTimeAsync(11_000);
+      // No skipping from here on: the database needs its own time to answer.
       expect(JSON.parse((await text).trim().split("\n").at(-1)!)).toMatchObject({ type: "failed" });
     } finally {
       vi.useRealTimers();
@@ -265,7 +299,7 @@ describe("when something goes wrong", () => {
   });
 
   test("never writes over a page saved from somewhere else", async () => {
-    ai.answer(brief(), sections[0]);
+    ai.answer(brief(), ...sections);
     const reader = (await post()).body!.getReader();
     await reader.read();
     const { revision } = await load();

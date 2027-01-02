@@ -47,7 +47,7 @@ An AI site builder for one-page sites: portfolios, landing pages and link pages.
 - Prisma ORM (current stable version) with Prisma Postgres
 - Clerk for auth and billing
 - PostHog for events, error tracking, session replay, LLM analytics, feature flags, experiments and surveys
-- AI through the Vercel AI SDK. `lib/ai/models.ts` is the only file that knows the provider, which env variables choose. It is Gemini's free tier during development. Never add a paid fallback without asking.
+- AI through the Vercel AI SDK. `lib/ai/models.ts` is the only file that knows the providers, and lists the models to try in order. The `strong` tier writes a page's brief, and the `fast` one its sections and the chat edits. `lib/ai/generate.ts` turns to the next one when a model fails or takes too long, and leaves that one alone for a while. During development they are free ones: Gemini's free tier, then OpenRouter's `:free` models. Never add a paid fallback without asking. `AI_PROVIDER=sample` uses no AI at all, for work on everything around it.
 - Vercel Blob for images, deployed on Vercel
 - No UI component library, no editor library
 

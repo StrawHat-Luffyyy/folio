@@ -1,27 +1,56 @@
 import "server-only";
 import { createGoogle } from "@ai-sdk/google";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { LanguageModel } from "ai";
+import { sampleModel } from "./sample-model";
 
 /*
- * The only file that knows which company's models we use. Another provider is another entry in
- * `providers` and its package. Everything else asks for a tier.
+ * The only file that knows which companies' models we use. Another provider is another entry in
+ * `providers` and its package. Everything else asks for a tier, and gets the models to try in order.
+ *
+ * Everything in `defaults` is free. Never add a paid model without asking.
  */
 
-/** `strong` designs first drafts. `fast` makes chat edits. */
+/** `strong` writes the brief, which decides how good a page looks. `fast` writes its sections and makes chat edits. */
 export type Tier = "strong" | "fast";
 
 type Provider = {
   keyName: string;
-  defaults: Record<Tier, string>;
   model: (id: string, apiKey: string) => LanguageModel;
+  /** Whether we may use this model. Keeps paid ones out where one key reaches both. */
+  allows?: (id: string) => boolean;
 };
 
 const providers: Record<string, Provider> = {
+  // Free while its Google project has billing off. Each model has its own daily limit.
   google: {
     keyName: "GEMINI_API_KEY",
-    defaults: { strong: "gemini-helium", fast: "gemini-3.5-flash-lite" },
     model: (id, apiKey) => createGoogle({ apiKey })(id),
   },
+  // One daily limit for all its free models together.
+  openrouter: {
+    keyName: "OPENROUTER_API_KEY",
+    model: (id, apiKey) =>
+      createOpenAICompatible({
+        name: "openrouter",
+        baseURL: "https://openrouter.ai/api/v1",
+        apiKey,
+        supportsStructuredOutputs: true,
+      })(id),
+    allows: (id) => id.endsWith(":free"),
+  },
+};
+
+/**
+ * Best first. When one can't answer, the next one is asked. Measured on the free tier on 2 January 2027:
+ * Helium's briefs make better pages, but it allows 20 requests a day. Flash-Lite writes a section from
+ * them in 1 to 5 seconds. Left out: Gemini 4 Hydrogen (34 to 90 seconds for one answer) and 3.8 Flash
+ * (overloaded every time).
+ */
+const defaults: Record<Tier, string> = {
+  strong:
+    "google/gemini-helium, google/gemini-3.5-flash-lite, google/gemini-3.1-flash-lite, openrouter/z-ai/glm-5.3:free",
+  fast: "google/gemini-3.5-flash-lite, google/gemini-3.1-flash-lite, openrouter/z-ai/glm-5.3:free",
 };
 
 /** US dollars for one token. */
@@ -33,29 +62,47 @@ const perMillion = (input: number, output: number, cachedInput?: number): Price 
   ...(cachedInput !== undefined && { cachedInput: cachedInput / 1e6 }),
 });
 
-/** List prices, for estimates only: the free tier bills nothing. Checked on 1 January 2027. */
+/** List prices, for estimates only: the free tier bills nothing. Checked on 2 January 2027. */
 const prices: Record<string, Price> = {
   "gemini-helium": perMillion(1.5, 7.5, 0.075),
-  "gemini-4-hydrogen": perMillion(1.5, 7.5, 0.075),
   "gemini-3.5-flash-lite": perMillion(0.3, 2.5),
+  "gemini-3.1-flash-lite": perMillion(0.25, 1.5),
 };
 
 export type ChosenModel = { model: LanguageModel; id: string; provider: string; price?: Price };
 
-/** The model for a tier, or null when the key or the provider isn't set up. */
-export function chooseModel(tier: Tier): ChosenModel | null {
-  const name = process.env.AI_PROVIDER || "google";
-  const provider = Object.hasOwn(providers, name) ? providers[name] : null;
-  const apiKey = provider && process.env[provider.keyName];
-  if (!provider || !apiKey) {
-    console.error(
-      provider
-        ? `${provider.keyName} is missing. Add it to .env.local, as .env.example shows.`
-        : `AI_PROVIDER "${name}" is unknown. Use one of: ${Object.keys(providers).join(", ")}.`,
-    );
-    return null;
+/** The models for a tier, best first. Empty when nothing is set up. */
+export function modelsFor(tier: Tier): ChosenModel[] {
+  if (process.env.AI_PROVIDER === "sample") {
+    if (process.env.NODE_ENV !== "production") return [{ model: sampleModel, id: "sample", provider: "sample" }];
+    console.error("AI_PROVIDER=sample is only for development. Using the real models.");
   }
   const chosen = tier === "strong" ? process.env.AI_MODEL_STRONG : process.env.AI_MODEL_FAST;
-  const id = chosen || provider.defaults[tier];
-  return { model: provider.model(id, apiKey), id, provider: name, price: prices[id] };
+  const models = (chosen || defaults[tier])
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .flatMap((entry) => find(entry) ?? []);
+  if (models.length === 0) {
+    console.error("No AI model is set up. Add GEMINI_API_KEY to .env.local, as .env.example shows.");
+  }
+  return models;
+}
+
+/** One entry of a list, such as `google/gemini-helium`. Without a provider it's one of Google's. */
+function find(entry: string): ChosenModel | null {
+  const slash = entry.indexOf("/");
+  const name = slash < 0 ? "google" : entry.slice(0, slash);
+  const id = entry.slice(slash + 1);
+  const provider = Object.hasOwn(providers, name) ? providers[name] : null;
+  if (!provider) {
+    console.error(`The AI provider in "${entry}" is unknown. Use one of: ${Object.keys(providers).join(", ")}.`);
+    return null;
+  }
+  if (provider.allows && !provider.allows(id)) {
+    console.error(`"${entry}" isn't a free model, so it isn't used.`);
+    return null;
+  }
+  const apiKey = process.env[provider.keyName];
+  return apiKey ? { model: provider.model(id, apiKey), id, provider: name, price: prices[id] } : null;
 }

@@ -91,7 +91,7 @@ All events are defined in one typed file, with one helper for the browser and on
 | --- | --- | --- |
 | `prompt_submitted` | A prompt is sent from any prompt box | source, used_chip, template, prompt_length |
 | `signed_up` | Once per new account | method |
-| `site_generated` | A first draft finishes | site_id, start (prompt or template), template, model, variant, duration |
+| `site_generated` | A first draft finishes | site_id, start (prompt or template), template, model, variant, used_fallback, duration |
 | `site_edited` | A change is applied, not per keystroke | site_id, method (hand or ai), kind |
 | `site_published` | Each publish | site_id, first_publish |
 | `ai_edit_applied` | A chat edit is applied | site_id, scope, change_count, model |

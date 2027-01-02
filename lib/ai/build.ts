@@ -1,5 +1,5 @@
 import "server-only";
-import { reportServerError, sendServer } from "@/lib/analytics/server";
+import { reportServerError, sendServer, tracesSent } from "@/lib/analytics/server";
 import { isFinished, type Build, type BuildEvent } from "@/lib/site/build";
 import { canvasCss } from "@/lib/site/render";
 import { finishRequest, getSite, reserveRequest, saveBuild, type SavedSite } from "@/lib/site/store";
@@ -84,15 +84,18 @@ export async function* runBuild({
     step = past.length > 0 ? site : undefined;
     if (build.brief) yield await resumed();
     else {
-      const { output } = await askForBrief(job, build.prompt);
+      const { output, isFallback } = await askForBrief(job, build.prompt);
       const { site: styled, brief } = applyBrief(site, output);
-      yield await save(styled, { brief });
+      yield await save(styled, { brief, usedFallback: isFallback });
     }
     let model = "";
     while (build.brief && !isFinished(build)) {
       const next = await addSection(job, { site, prompt: build.prompt, brief: build.brief, index: build.done });
       model = next.model;
-      yield await save(next.site, { done: build.done + 1 });
+      yield await save(next.site, {
+        done: build.done + 1,
+        usedFallback: build.usedFallback || next.isFallback,
+      });
     }
     await sendServer(userId, "site_generated", {
       site_id: siteId,
@@ -100,6 +103,7 @@ export async function* runBuild({
       template: null,
       model,
       variant: null,
+      used_fallback: build.usedFallback ?? false,
       duration_ms: build.activeMs,
     });
     yield { type: "done" };
@@ -115,5 +119,6 @@ export async function* runBuild({
     // Also when nobody is listening any more. The next Continue can then take it up at once.
     limit.clear();
     if (!isFinished(build)) await finishRequest(userId, requestId, "failed");
+    await tracesSent();
   }
 }

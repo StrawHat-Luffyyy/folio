@@ -1,0 +1,65 @@
+import "server-only";
+import { setTimeout as sleep } from "node:timers/promises";
+import type { LanguageModel } from "ai";
+import { samplePortfolio } from "@/lib/site/sample";
+
+/*
+ * A stand-in for a model, for working on everything around the AI without using up its limits. Its
+ * answers go through the same checks, filter and saves as real ones. Only for development.
+ */
+
+type Model = Extract<LanguageModel, { specificationVersion: "v4" }>;
+
+const { theme, info, sections } = samplePortfolio;
+
+const brief = {
+  audience: "People who hire frontend engineers.",
+  direction: "Sample content, not written by AI. Big type on a quiet page, with one band of color at the end.",
+  ...info,
+  theme: { ...theme.colors, mode: theme.mode, fonts: theme.fonts, corners: theme.corners },
+  sections: sections.map(({ name }) => ({ name, purpose: `The sample's ${name}`, layout: "As in the sample" })),
+};
+
+/** Slants the target, or straightens it again. */
+function edit(target: string) {
+  const [tag] = target.match(/^<[^>]*>/) ?? [""];
+  const changed = /\bitalic\b/.test(tag)
+    ? tag.replace(/\bitalic ?/, "")
+    : tag.includes(' class="')
+      ? tag.replace(' class="', ' class="italic ')
+      : tag.replace(/^<[a-z0-9]+/, '$& class="italic"');
+  const html = changed + target.slice(tag.length);
+  return { html, changes: ["Sample change: switched italics"], reply: "" };
+}
+
+function answer(prompt: string): string {
+  const section = prompt.match(/Now write section (\d+) of/);
+  if (section) return sections[(Number(section[1]) - 1) % sections.length].html.replace(/ data-id="[a-z0-9]+"/g, "");
+  const target = prompt.match(/<target>\n([\s\S]*?)\n<\/target>/);
+  return JSON.stringify(target ? edit(target[1].trim()) : brief);
+}
+
+export const sampleModel: Model = {
+  specificationVersion: "v4",
+  provider: "sample",
+  modelId: "sample",
+  supportedUrls: {},
+  async doGenerate({ prompt, abortSignal }) {
+    await sleep(1200, undefined, { signal: abortSignal });
+    const words = prompt.flatMap(({ role, content }) =>
+      role === "user" ? content.map((part) => (part.type === "text" ? part.text : "")) : [],
+    );
+    return {
+      content: [{ type: "text", text: answer(words.join("\n")) }],
+      finishReason: { unified: "stop", raw: undefined },
+      usage: {
+        inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },
+        outputTokens: { total: 0, text: 0, reasoning: 0 },
+      },
+      warnings: [],
+    };
+  },
+  doStream() {
+    throw new Error("Folio doesn't stream from models.");
+  },
+};

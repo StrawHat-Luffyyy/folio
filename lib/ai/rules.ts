@@ -25,12 +25,12 @@ export function htmlRules(theme: Theme): string {
 
 Theme. Only these exist. Tailwind's own palette (gray-500, white, black and so on), font-sans and rounded-lg do not:
 - Colors: page (background), surface (slightly raised), line (borders), soft (quiet text), ink (main text), accent, on-accent (text on accent). Used as bg-page, text-soft, border-line, bg-accent/10 and so on.
-- This page is ${theme.mode}: ${theme.mode === "dark" ? "light text on a dark background" : "dark text on a light background"}. Accent is ${theme.colors.accent}. Put text on bg-accent only in text-on-accent, and don't use text-accent for small text.
+- This page is ${theme.mode}: ${theme.mode === "dark" ? "light text on a dark background" : "dark text on a light background"}. Accent is ${theme.colors.accent}. Put text on bg-accent only in text-on-accent, and don't use text-accent for small text. text-soft only shows on page and surface: on a bg-ink band use text-page, and text-page/70 for quiet text.
 - Fonts: font-heading (${heading.family}), which h1-h6 already have, and font-body (${body.family}), which everything else has.
 - Corners: rounded-theme (${corners[theme.corners]}), rounded-full, or none.
 
 Layout:
-- It must work from 360px to 1600px wide. Write for phones first, then sm:, md: and lg:. Nothing may overflow sideways. Long words and large type need sizes that shrink, such as text-[clamp(2.75rem,9vw,7rem)].
+- It must work from 360px to 1600px wide. Write for phones first, then sm:, md: and lg:. Nothing may overflow sideways. Long words and large type need sizes that shrink, such as text-[clamp(2.75rem,9vw,7rem)]. An email or web address is one long word that has to fit on one line: never larger than text-[clamp(1.25rem,4vw,3rem)], and never in a narrow column.
 - Use the same outer width and side padding in each section: mx-auto max-w-6xl px-5 md:px-10. A full-width background goes on an element around it.
 - Links and menu items are easy to tap (py-2 or more). Hover styles are small: color, opacity or underline, with transition-colors.`;
 }
