@@ -5,7 +5,7 @@ import {
   updateElement,
   type Change,
 } from "./change";
-import { changedElement, safeLink, type ElementChange } from "./clean";
+import { changedElement, foldNames, renameFolds, safeLink, type ElementChange } from "./clean";
 import { SiteError, type Site } from "./types";
 
 /* What the toolbar's buttons mean, in terms of the functions in change.ts. */
@@ -23,11 +23,6 @@ const aligned = { left: "text-left!", center: "text-center!", right: "text-right
 export type Switch = keyof typeof switches;
 export type Align = keyof typeof aligned;
 
-export const toolbarClasses: readonly string[] = [
-  ...Object.values(switches).flatMap(({ on, off }) => [on, off]),
-  ...Object.values(aligned),
-];
-
 function changeElement(site: Site, id: string, change: ElementChange): Change {
   for (const { html } of site.sections) {
     const next = changedElement(html, id, change);
@@ -36,31 +31,33 @@ function changeElement(site: Site, id: string, change: ElementChange): Change {
   throw new SiteError("That element is no longer on the page.");
 }
 
-const withClasses = (edit: (classes: string[]) => string[]): ElementChange => ({
-  attributes: { class: (now) => edit(now?.split(" ") ?? []).join(" ") || null },
-});
+/** Changes the list of an element's classes. */
+export const changeClasses = (site: Site, id: string, edit: (classes: string[]) => string[]): Change =>
+  changeElement(site, id, { attributes: { class: (now) => edit(now?.split(" ") ?? []).join(" ") || null } });
 
-/** `isOn` is how the element looks now. Its own classes may already make it bold. */
-export function toggleStyle(site: Site, id: string, style: Switch, isOn: boolean): Change {
+/** The weights the Text tab sets. Bold takes their place. */
+const handWeight = /^font-(thin|extralight|light|normal|medium|semibold|bold|extrabold|black)!$/;
+
+/** Whether a class is one that `toggleStyle` takes off. */
+export const isSwitchClass = (name: string): boolean =>
+  handWeight.test(name) || Object.values(switches).some(({ on, off }) => name === on || name === off);
+
+/**
+ * `isOn` is how the element looks now. Its own classes may already make it bold. `isOnAsDesigned` is
+ * how it looks without ours, which the Text tab can have set to what the design does anyway.
+ */
+export function toggleStyle(site: Site, id: string, style: Switch, isOn: boolean, isOnAsDesigned = !isOn): Change {
   const { on, off } = switches[style];
-  return changeElement(
-    site,
-    id,
-    withClasses((classes) => {
-      const own = classes.filter((name) => name !== on && name !== off);
-      // Taking our own class off is enough to go back.
-      return own.length < classes.length ? own : [...own, isOn ? off : on];
-    }),
-  );
+  return changeClasses(site, id, (classes) => {
+    const own = classes.filter((name) => name !== on && name !== off && !(style === "bold" && handWeight.test(name)));
+    // Taking our own class off is enough to go back.
+    return classes.includes(isOn ? on : off) && isOnAsDesigned !== isOn ? own : [...own, isOn ? off : on];
+  });
 }
 
 export function setAlign(site: Site, id: string, align: Align): Change {
   const ours: string[] = Object.values(aligned);
-  return changeElement(
-    site,
-    id,
-    withClasses((classes) => [...classes.filter((name) => !ours.includes(name)), aligned[align]]),
-  );
+  return changeClasses(site, id, (classes) => [...classes.filter((name) => !ours.includes(name)), aligned[align]]);
 }
 
 export function setElementHidden(site: Site, id: string, hidden: boolean): Change {
@@ -81,7 +78,20 @@ export function duplicateSection(site: Site, id: string): Change {
   const section = site.sections[at];
   if (!section) throw new SiteError("That section is no longer on the page.");
   const name = `${section.name.slice(0, 55).trim()} copy`;
-  const change = insertSection(site, { name, html: section.html }, at + 1);
+  const taken = new Set(site.sections.flatMap(({ html }) => foldNames(html)));
+  const renamed = new Map<string, string>();
+  const html = renameFolds(section.html, (fold) => {
+    const known = renamed.get(fold);
+    if (known) return known;
+    const base = fold.replace(/-\d+$/, "");
+    let n = 2;
+    while (taken.has(`${base}-${n}`)) n++;
+    const next = `${base}-${n}`;
+    taken.add(next);
+    renamed.set(fold, next);
+    return next;
+  });
+  const change = insertSection(site, { name, html }, at + 1);
   const copy = change.site.sections[at + 1];
   return { ...change, site: setSectionHidden(change.site, copy.id, section.hidden).site };
 }

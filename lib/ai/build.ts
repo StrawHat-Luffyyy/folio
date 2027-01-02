@@ -5,6 +5,7 @@ import { canvasCss } from "@/lib/site/render";
 import { finishRequest, getSite, reserveRequest, saveBuild, type SavedSite } from "@/lib/site/store";
 import { SiteError, type Site } from "@/lib/site/types";
 import { applyBrief, askForBrief } from "./brief";
+import { applyPlan, askForPlan, fillSection } from "./fill";
 import { AiError, timeLimit } from "./generate";
 import { addSection } from "./section";
 import { askForSketch } from "./sketch";
@@ -86,8 +87,13 @@ export async function* runBuild({
     before.ms = build.activeMs;
     // Hand edits came before this, so Undo has to be able to go back to them.
     step = past.length > 0 ? site : undefined;
+    const { template } = build;
     if (build.brief) yield await resumed();
-    else {
+    else if (template) {
+      const { output, isFallback } = await askForPlan(job, build.prompt, template);
+      const { site: styled, brief } = applyPlan(site, template, output, build.prompt);
+      yield await save(styled, { brief, usedFallback: isFallback });
+    } else {
       const asked = askForBrief(job, build.prompt);
       sketching = askForSketch({ ...job, signal: enough.signal }, build.prompt);
       const sketch = await Promise.race([asked.then(() => null), sketching.catch(() => null)]);
@@ -101,7 +107,8 @@ export async function* runBuild({
     }
     let model = "";
     while (build.brief && !isFinished(build)) {
-      const next = await addSection(job, { site, prompt: build.prompt, brief: build.brief, index: build.done });
+      const section = { site, prompt: build.prompt, brief: build.brief, index: build.done };
+      const next = await (template ? fillSection(job, { ...section, template }) : addSection(job, section));
       model = next.model;
       yield await save(next.site, {
         done: build.done + 1,
@@ -110,8 +117,8 @@ export async function* runBuild({
     }
     await sendServer(userId, "site_generated", {
       site_id: siteId,
-      start: "prompt",
-      template: null,
+      start: template ? "template" : "prompt",
+      template: template ?? null,
       model,
       variant: null,
       used_fallback: build.usedFallback ?? false,

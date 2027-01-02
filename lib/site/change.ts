@@ -1,5 +1,5 @@
 import { cleanHtml, elementIds, replaceElement } from "./clean";
-import { corners, defaultTheme, pairings } from "./theme";
+import { corners, defaultTheme, fontIds, pairingIds, pairingOrMix } from "./theme";
 import { SiteError, type PageInfo, type Section, type Site, type Theme } from "./types";
 
 /*
@@ -52,7 +52,7 @@ export function setTheme(site: Site, change: ThemeChange): Change {
   const { paper, ink, accent } = { ...now.colors, ...change.colors };
   const theme: Theme = {
     colors: { paper: hex(paper), ink: hex(ink), accent: hex(accent) },
-    fonts: oneOf(change.fonts ?? now.fonts, Object.keys(pairings) as Theme["fonts"][], "font pairing"),
+    fonts: fontChoice(change.fonts ?? now.fonts),
     corners: oneOf(change.corners ?? now.corners, Object.keys(corners) as Theme["corners"][], "corner style"),
     mode: oneOf(change.mode ?? now.mode, ["light", "dark"], "mode"),
   };
@@ -216,6 +216,12 @@ function hex(value: unknown): string {
     throw new SiteError("Colors are written like #2f4fd8.");
   }
   return value.toLowerCase();
+}
+
+function fontChoice(value: unknown): Theme["fonts"] {
+  if (typeof value !== "object" || value === null) return oneOf(value, pairingIds, "font pairing");
+  const { heading, body } = value as Record<string, unknown>;
+  return pairingOrMix({ heading: oneOf(heading, fontIds, "headline font"), body: oneOf(body, fontIds, "text font") });
 }
 
 function oneOf<T extends string>(value: unknown, options: readonly T[], what: string): T {

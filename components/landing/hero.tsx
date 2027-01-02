@@ -59,13 +59,13 @@ function SignedOutLinks() {
 
 export function Hero() {
   return (
-    <section className="relative">
+    <section className="hero relative">
       {/* Cold light from the upper right, where the sheet stands. Reaches behind the header. */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 -top-19 bottom-0 bg-[radial-gradient(70%_80%_at_82%_22%,var(--color-raised),transparent_70%)]"
       />
-      <div className="wrap relative pt-8 pb-20 desk:min-h-[clamp(40rem,73vw,62rem)] desk:pt-12 desk:pb-16">
+      <div className="wrap relative pt-8 pb-20 desk:min-h-[clamp(34rem,min(73vw,100svh-4.75rem),62rem)] desk:pt-12 desk:pb-16">
         <h1 className="pointer-events-none relative z-2 text-display">
           <span className="line-mask">
             <span>Describe it. Get a site</span>

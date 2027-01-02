@@ -17,7 +17,7 @@ import {
 import { classNames, elementIds } from "./clean";
 import { renderCanvas, renderPage } from "./render";
 import { sample, samplePortfolio } from "./sample";
-import { corners, pairings, readableOn, type PairingId } from "./theme";
+import { allFonts, corners, pairings, readableOn, type PairingId } from "./theme";
 import type { Site } from "./types";
 
 const { site } = createSite({
@@ -178,7 +178,7 @@ describe("turning a site into a page", () => {
 
   test.each(Object.keys(pairings) as PairingId[])("fonts and corners: %s", async (fonts) => {
     const page = await renderPage(setTheme(site, { fonts, corners: "round" }).site);
-    expect(page).toContain(`--font-heading: "${pairings[fonts].heading.family}"`);
+    expect(page).toContain(`--font-heading: "${allFonts.find(({ file }) => file === pairings[fonts].heading)!.family}"`);
     expect(page).toContain(`--radius-theme: ${corners.round}`);
   });
 

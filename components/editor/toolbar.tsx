@@ -9,6 +9,7 @@ import {
   toggleStyle,
   type Align,
 } from "@/lib/site/edit";
+import { isBoldPossible, textInfo } from "@/lib/site/text";
 import type { Site } from "@/lib/site/types";
 import type { Details, Selected } from "./canvas-dom";
 import type { Edit, SectionActions } from "./editor";
@@ -31,6 +32,7 @@ export function Toolbar({
   sections,
   onSelect,
   onEditText,
+  onStyle,
 }: {
   site: Site;
   selected: Selected;
@@ -39,10 +41,14 @@ export function Toolbar({
   sections: SectionActions;
   onSelect: (selected: Selected) => void;
   onEditText: () => void;
+  /** Opens the panel with everything else about a text's style. */
+  onStyle: () => void;
 }) {
   const [linking, setLinking] = useState(false);
-  const { kind, sectionId, bold, italic, align, link } = details;
+  const { kind, sectionId, bold, italic, designed, align, link } = details;
   const { id } = selected;
+  const font = kind === "text" ? textInfo(site, id)?.font : undefined;
+  const canBeBold = bold || !font || isBoldPossible(font);
   const name = site.sections.find((section) => section.id === sectionId)?.name ?? "Section";
 
   return (
@@ -85,17 +91,28 @@ export function Toolbar({
         <>
           {kind === "text" && (
             <>
+              <IconButton label="Font, size and effects" onClick={onStyle}>
+                Style
+              </IconButton>
+              <Gap />
               <IconButton
                 icon="bold"
-                label="Bold"
+                label={canBeBold ? "Bold" : `${font.family} has no bold`}
+                off={!canBeBold}
                 aria-pressed={bold}
-                onClick={() => edit("style", (now) => toggleStyle(now, id, "bold", bold))}
+                onClick={() => {
+                  const asDesigned = designed().bold;
+                  edit("style", (now) => toggleStyle(now, id, "bold", bold, asDesigned));
+                }}
               />
               <IconButton
                 icon="italic"
                 label="Italic"
                 aria-pressed={italic}
-                onClick={() => edit("style", (now) => toggleStyle(now, id, "italic", italic))}
+                onClick={() => {
+                  const asDesigned = designed().italic;
+                  edit("style", (now) => toggleStyle(now, id, "italic", italic, asDesigned));
+                }}
               />
               <Gap />
               {align && (

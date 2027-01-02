@@ -12,8 +12,8 @@ import {
   stepSection,
   textFromLink,
   toggleStyle,
-  toolbarClasses,
 } from "./edit";
+import { textClasses } from "./text";
 import { renderCanvas, renderPage } from "./render";
 import { samplePortfolio } from "./sample";
 import { accents, allFonts, corners, pairings, themeValues, type PairingId } from "./theme";
@@ -82,6 +82,25 @@ describe("sections", () => {
     expect(duplicateSection(long, long.sections[0].id).site.sections[1].name).toHaveLength(60);
   });
 
+  test("a copied switch works on its own", () => {
+    const html = `<details name="photos" open><summary>1</summary></details><details name="photos"><summary>2</summary></details>`;
+    let { site: page } = createSite({ sections: [{ name: "Photos", html }] });
+    page = duplicateSection(page, "photos").site;
+    page = duplicateSection(page, "photos-copy").site;
+    expect(page.sections.map((section) => section.html.match(/name="[^"]*"/g))).toEqual(
+      ["photos", "photos-2", "photos-3"].map((name) => [`name="${name}"`, `name="${name}"`]),
+    );
+  });
+
+  test("a copy keeps groups of folds apart, and ones without a name too", () => {
+    const html = ["gallery-1", "gallery-1", "gallery-2", "", ""].map((name) => `<details name="${name}"><summary>1</summary></details>`).join("");
+    const { site: page } = createSite({ sections: [{ name: "Photos", html }] });
+    const [a, b, c, ...rest] = duplicateSection(page, "photos").site.sections[1].html.matchAll(/<details[^>]*?(?: name="([^"]*)")?>/g);
+    expect(a[1]).toBe(b[1]);
+    expect(new Set([a[1], c[1], "gallery-1", "gallery-2"]).size).toBe(4);
+    expect(rest.map(([, name]) => name || "")).toEqual(["", ""]);
+  });
+
   test("moving can pass over hidden sections", () => {
     expect(ids(stepSection(partly, "intro", 1).site)).toEqual(["work", "intro", "contact"]);
     expect(ids(stepSection(partly, "intro", 1, true).site)).toEqual(["work", "contact", "intro"]);
@@ -135,9 +154,9 @@ describe("the canvas", () => {
 
   test("has CSS for every toolbar button, all fonts and hidden sections", async () => {
     const css = cssOf(await renderCanvas(setSectionHidden(samplePortfolio, "intro", true).site));
-    for (const name of toolbarClasses) {
+    for (const name of textClasses) {
       expect(isSafeClass(name)).toBe(true);
-      expect(css).toContain(`.${name.replace("!", "\\!")}`);
+      expect(css, name).toContain(`.${name.replace(/[^\w-]/g, "\\$&")}`);
     }
     for (const { family } of allFonts) expect(css).toContain(`@font-face{font-family:"${family}"`);
     expect(css).toContain(".aspect-");
@@ -164,5 +183,5 @@ describe("the canvas", () => {
       expect(css).toContain(`${name}: ${value}`);
     }
   });
-  const n = ({ fonts }: Partial<Theme>) => Object.keys(pairings).indexOf(fonts!);
+  const n = ({ fonts }: Partial<Theme>) => Object.keys(pairings).indexOf(fonts as PairingId) % accents.length;
 });

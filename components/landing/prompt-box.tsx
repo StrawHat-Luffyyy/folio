@@ -1,19 +1,17 @@
 "use client";
 
-import { useAuth } from "@clerk/nextjs";
-import { useRouter } from "next/navigation";
 import {
   useEffect,
   useRef,
   useState,
-  useTransition,
   ViewTransition,
   type CSSProperties,
 } from "react";
 import { Icon } from "@/components/icons";
-import { track } from "@/lib/analytics/client";
+import { ChosenTemplate, useLeaveToBuild, useTemplateChoice } from "@/components/template-choice";
 import { addGithubToPrompt, parseGithubUsername } from "@/lib/github";
-import { MAX_PROMPT, savePrompt, tooLong } from "@/lib/saved-prompt";
+import { emptyPrompt, MAX_PROMPT, notSaved, tooLong } from "@/lib/saved-prompt";
+import { templateList } from "@/lib/site/templates/list";
 import { useReducedMotion } from "./hooks";
 import { siteIds, sites, type SiteId } from "./samples";
 
@@ -56,21 +54,23 @@ export function PromptBox({
   onExample: (id: SiteId) => void;
   onDescribe: (text: string) => void;
 }) {
-  const router = useRouter();
-  const { isSignedIn } = useAuth();
-  const [isLeaving, startLeaving] = useTransition();
+  const { isLeaving, leave } = useLeaveToBuild("landing");
+  const { chosen, box: promptRef } = useTemplateChoice();
   const [prompt, setPrompt] = useState("");
   const [usedChip, setUsedChip] = useState(false);
-  const [promptError, setPromptError] = useState("");
+  const [problem, setPromptError] = useState("");
   const [githubOpen, setGithubOpen] = useState(false);
   const [github, setGithub] = useState("");
   const [githubError, setGithubError] = useState("");
-  const promptRef = useRef<HTMLTextAreaElement>(null);
   const githubRef = useRef<HTMLInputElement>(null);
   const githubButtonRef = useRef<HTMLButtonElement>(null);
   const [focused, setFocused] = useState(false);
   const reduced = useReducedMotion();
-  const showingExample = !prompt && !focused;
+  const showingExample = !prompt && !focused && !chosen;
+  /** A design without words is copied as it is. */
+  const isCopy = chosen !== null && !prompt.trim();
+  // Choosing a design is enough to go on.
+  const promptError = isCopy && problem === emptyPrompt ? "" : problem;
   const typedRef = useTyped(sites[example].prompt, showingExample);
 
   function changePrompt(value: string) {
@@ -119,8 +119,8 @@ export function PromptBox({
   function submit() {
     if (isLeaving) return;
     const text = prompt.trim();
-    if (!text) {
-      setPromptError("Describe your site first. A sentence is enough.");
+    if (!text && !chosen) {
+      setPromptError(emptyPrompt);
       promptRef.current?.focus();
       return;
     }
@@ -129,14 +129,7 @@ export function PromptBox({
       promptRef.current?.focus();
       return;
     }
-    savePrompt(text);
-    track("prompt_submitted", {
-      source: "landing",
-      used_chip: usedChip,
-      template: null,
-      prompt_length: text.length,
-    });
-    startLeaving(() => router.push(isSignedIn ? "/new" : "/sign-up"));
+    setPromptError(leave({ prompt: text, template: chosen }, usedChip) ? "" : notSaved);
   }
 
   return (
@@ -150,6 +143,7 @@ export function PromptBox({
     >
       <ViewTransition name="prompt" share="carry" default="none">
         <div className="composer p-3 sm:p-4" data-leaving={isLeaving}>
+          <ChosenTemplate className="mb-3" />
           <div className="relative">
             {showingExample && (
               <p
@@ -179,7 +173,7 @@ export function PromptBox({
             aria-label="Describe your site"
             aria-invalid={promptError !== ""}
             aria-describedby="prompt-error"
-            placeholder="Describe your site, or paste your resume"
+            placeholder={chosen ? templateList[chosen].prompt : "Describe your site, or paste your resume"}
             className={`ph-no-capture block field-sizing-content max-h-72 min-h-32 w-full resize-none bg-transparent px-1 text-base leading-normal text-fg outline-none sm:min-h-24 ${
               showingExample ? "placeholder:text-transparent" : "placeholder:text-muted"
             }`}
@@ -265,7 +259,7 @@ export function PromptBox({
             </div>
             <button
               type="submit"
-              aria-label="Build my site"
+              aria-label={isCopy ? "Use the design as it is" : "Build my site"}
               aria-disabled={isLeaving}
               className="group flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full bg-solid px-3 text-sm font-medium text-on-solid transition hover:bg-solid-hover active:scale-[0.94] aria-disabled:opacity-60"
             >
@@ -273,11 +267,11 @@ export function PromptBox({
               <span
                 aria-hidden="true"
                 className={`grid transition-[grid-template-columns,opacity] duration-500 ease-settle max-sm:hidden ${
-                  prompt.trim() ? "grid-cols-[1fr]" : "grid-cols-[0fr] opacity-0"
+                  prompt.trim() || isCopy ? "grid-cols-[1fr]" : "grid-cols-[0fr] opacity-0"
                 }`}
               >
                 <span className="overflow-hidden whitespace-nowrap">
-                  <span className="pr-2 pl-1.5">{isLeaving ? "One moment" : "Build"}</span>
+                  <span className="pr-2 pl-1.5">{isLeaving ? "One moment" : isCopy ? "Use as it is" : "Build"}</span>
                 </span>
               </span>
               <span className="relative block size-4.5 overflow-hidden">

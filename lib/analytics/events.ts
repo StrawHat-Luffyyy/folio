@@ -1,3 +1,5 @@
+import type { TemplateId } from "@/lib/site/templates/list";
+
 /**
  * Every analytics event Folio sends, in one place. Add or change events here and
  * send them with `track` (browser) or `trackServer` (server), never by name elsewhere.
@@ -5,15 +7,15 @@
  * Properties must never contain prompt text or page content.
  */
 
-type TemplateId = "portfolio" | "landing" | "links";
 type ModelVariant = "strong" | "fast";
 
 export type AnalyticsEvents = {
   // The funnel, in order
   prompt_submitted: {
-    source: "landing" | "dashboard";
+    source: "landing" | "dashboard" | "template";
     used_chip: boolean;
     template: TemplateId | null;
+    /** 0 when someone takes a template as it is. */
     prompt_length: number;
   };
   signed_up: {

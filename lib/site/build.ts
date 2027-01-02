@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { corners, pairings, type PairingId } from "./theme";
+import { templateIds } from "./templates/list";
+import { corners, fontIds, pairingIds } from "./theme";
 import type { Site, Theme } from "./types";
 
 /* What a build is, for the server that runs it and the editor that shows it. */
@@ -26,7 +27,7 @@ export const briefAnswer = z.object({
     ink: color.describe("The dark color, as hex"),
     accent: color.describe("One accent color, as hex"),
     mode: z.enum(["light", "dark"]).describe("light: ink on paper. dark: paper on ink."),
-    fonts: z.enum(Object.keys(pairings) as [PairingId, ...PairingId[]]),
+    fonts: z.enum(pairingIds),
     corners: z.enum(Object.keys(corners) as [Theme["corners"], ...Theme["corners"][]]),
   }),
   sections: z
@@ -65,6 +66,8 @@ const build = z.object({
   /** The AI request it counts as. Continuing finishes the same one. */
   requestId: z.string(),
   prompt: z.string(),
+  /** The template whose design it uses. The AI then only writes the words. */
+  template: z.enum(templateIds).optional(),
   brief: brief.nullable(),
   /** How many of the brief's sections are on the page. */
   done: z.number().int().min(0),
@@ -82,7 +85,7 @@ export const isFinished = ({ brief, done }: Build) => brief !== null && done >= 
 
 const theme: z.ZodType<Theme> = z.object({
   colors: z.object({ paper: z.string(), ink: z.string(), accent: z.string() }),
-  fonts: briefAnswer.shape.theme.shape.fonts,
+  fonts: z.union([z.enum(pairingIds), z.object({ heading: z.enum(fontIds), body: z.enum(fontIds) })]),
   corners: briefAnswer.shape.theme.shape.corners,
   mode: z.enum(["light", "dark"]),
 });

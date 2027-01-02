@@ -1,15 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/button";
 import { Confirm } from "@/components/confirm";
 import { Logo } from "@/components/logo";
 import { MAX_UNDO, type Autosave, type History } from "@/lib/site/autosave";
 import type { Build } from "@/lib/site/build";
-import { deleteSection, setSectionHidden, setTheme, type Change } from "@/lib/site/change";
+import { deleteSection, setSectionHidden, type Change } from "@/lib/site/change";
 import { duplicateSection, setContent, stepSection } from "@/lib/site/edit";
-import type { Site } from "@/lib/site/types";
+import { SiteError, type Site } from "@/lib/site/types";
 import { BuildSketch, sketchOf } from "./build-sketch";
 import { Canvas, type Device } from "./canvas";
 import type { Selected, TextResult } from "./canvas-dom";
@@ -19,6 +19,7 @@ import { LookPanel } from "./look-panel";
 import { keepStyles } from "./open-sites";
 import { SaveProblem, saveWords } from "./save-status";
 import { SectionsPanel } from "./sections-panel";
+import { TextPanel } from "./text-panel";
 import { Toast, type Message } from "./toast";
 import { Toolbar } from "./toolbar";
 import { useAutosave } from "./use-autosave";
@@ -40,8 +41,11 @@ export type SectionActions = {
   remove: (id: string) => void;
 };
 
-type Tab = "look" | "sections";
-const tabs = [["look", "Look"], ["sections", "Sections"]] as const;
+/** Shows a change on the page without keeping it. Null goes back. */
+export type Try = (change: ((site: Site) => Change) | null) => void;
+
+type Tab = "look" | "text" | "sections";
+const tabs = [["look", "Look"], ["text", "Text"], ["sections", "Sections"]] as const;
 
 // The same width as --breakpoint-desk.
 const smallScreen = "(width < 56.25rem)";
@@ -102,7 +106,8 @@ export function Editor({
   );
   const [asking, setAsking] = useState<"load" | "leave" | null>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
-  const [triedAccent, setTriedAccent] = useState<string | null>(null);
+  const [tried, setTried] = useState<{ change: (site: Site) => Change } | null>(null);
+  const tryOut: Try = useCallback((change) => setTried(change && { change }), []);
   const [device, setDevice] = useState<Device>("desktop");
   const [preview, setPreview] = useState(false);
   const [tab, setTab] = useState<Tab>("look");
@@ -160,13 +165,19 @@ export function Editor({
   const locked = isLocked(building);
   const readOnly = preview || locked;
 
-  const shown = useMemo(
-    () => (triedAccent ? setTheme(site, { colors: { accent: triedAccent } }).site : site),
-    [site, triedAccent],
-  );
+  const shown = useMemo(() => {
+    try {
+      return tried ? tried.change(site).site : site;
+    } catch (error) {
+      // What it was about to change can be gone by now.
+      if (error instanceof SiteError) return site;
+      throw error;
+    }
+  }, [site, tried]);
 
   const edit: Edit = (kind, change, text) => {
     setMessage(null);
+    setTried(null);
     const next = apply(kind, change);
     if (next && text) setMessage({ text, canUndo: true });
     return next;
@@ -181,7 +192,7 @@ export function Editor({
   function goBack() {
     if (locked) return;
     setMessage(null);
-    setTriedAccent(null);
+    setTried(null);
     undo();
   }
 
@@ -342,6 +353,7 @@ export function Editor({
                 sections={sections}
                 onSelect={setSelected}
                 onEditText={onEditText}
+                onStyle={() => openPanel("text")}
               />
             )
           }
@@ -369,7 +381,7 @@ export function Editor({
 
         {!preview && (
           <aside
-            aria-label="Look and sections"
+            aria-label="Look, text and sections"
             inert={locked}
             className={`${panelClasses(sheet === "panel")} desk:w-75 desk:border-l desk:border-line inert:*:opacity-35 ${panelOpen ? "" : "desk:hidden"}`}
           >
@@ -385,9 +397,17 @@ export function Editor({
                 className="desk:hidden"
               />
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-10">
+            <div key={tab} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-10">
               {tab === "look" ? (
-                <LookPanel theme={shown.theme} edit={edit} onTryAccent={setTriedAccent} />
+                <LookPanel theme={site.theme} shownAccent={shown.theme.colors.accent} edit={edit} onTry={tryOut} />
+              ) : tab === "text" ? (
+                <TextPanel
+                  key={selected?.kind === "element" ? selected.id : ""}
+                  site={site}
+                  id={selected?.kind === "element" ? selected.id : null}
+                  edit={edit}
+                  onTry={tryOut}
+                />
               ) : (
                 <SectionsPanel
                   site={site}
@@ -403,14 +423,14 @@ export function Editor({
       </div>
 
       {!preview && (
-        <nav aria-label="Editor panels" className="grid grid-cols-3 gap-2 border-t border-line bg-surface p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] desk:hidden">
+        <nav aria-label="Editor panels" className="grid grid-cols-4 gap-2 border-t border-line bg-surface p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] desk:hidden">
           {building && building.status !== "done" && (
             // The chat says it too, but on a phone it is closed.
-            <p className="col-span-3 truncate px-1 pt-1 text-center text-sm text-soft">{buildWords(building)}</p>
+            <p className="col-span-4 truncate px-1 pt-1 text-center text-sm text-soft">{buildWords(building)}</p>
           )}
-          <Button variant="secondary" onClick={() => setSheet("chat")}>Chat</Button>
+          <Button variant="secondary" className="px-2" onClick={() => setSheet("chat")}>Chat</Button>
           {tabs.map(([id, name]) => (
-            <Button key={id} variant="secondary" disabled={locked} className="disabled:opacity-35" onClick={() => openPanel(id)}>
+            <Button key={id} variant="secondary" disabled={locked} className="px-2 disabled:opacity-35" onClick={() => openPanel(id)}>
               {name}
             </Button>
           ))}

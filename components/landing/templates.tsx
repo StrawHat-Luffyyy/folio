@@ -10,7 +10,7 @@ export function Templates() {
   const front = siteIds.indexOf(current);
 
   return (
-    <section id="templates" className="scroll-mt-10 overflow-x-clip py-24 desk:py-36">
+    <section id="samples" className="scroll-mt-10 overflow-x-clip py-24 desk:py-36">
       <div className="wrap grid gap-10 desk:grid-cols-12 desk:items-end desk:gap-0">
         <div data-arrive="" className="relative z-4 desk:col-span-4 desk:pb-6">
           <h2 className="text-title">
