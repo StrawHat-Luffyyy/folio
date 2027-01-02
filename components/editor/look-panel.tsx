@@ -1,31 +1,38 @@
-import { useEffect, useEffectEvent, useRef, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { setTheme, type ThemeChange } from "@/lib/site/change";
-import { accents, allFonts, fontFaces, fontStack, pairings, type PairingId } from "@/lib/site/theme";
+import { fontGroups } from "@/lib/site/text";
+import { accents, fonts, fontStack, mixOf, pairingIds, pairings } from "@/lib/site/theme";
 import type { Theme } from "@/lib/site/types";
-import type { Edit } from "./editor";
-import { Segments } from "./icon-button";
+import type { Edit, Try } from "./editor";
+import { FontPicker, SampleFonts, tile, trying } from "./font-picker";
+import { Group, Segments } from "./icon-button";
 
-/** Our own UI already has Geist. Loading it under the same name again would make the app flicker. */
-const sampleFonts = fontFaces(allFonts.filter(({ family }) => family !== "Geist"));
+/** The pairings by what kind of font their headline has. */
+const pairingGroups = fontGroups
+  .map(({ label, ids }) => ({ label, ids: pairingIds.filter((id) => ids.includes(pairings[id].heading)) }))
+  .filter(({ ids }) => ids.length > 0);
 
 export function LookPanel({
   theme,
+  shownAccent,
   edit,
-  onTryAccent,
+  onTry,
 }: {
   theme: Theme;
+  /** The accent on the page right now, which can be one that is only being tried. */
+  shownAccent: string;
   edit: Edit;
-  /** Shows a color on the page without keeping it. Null goes back. */
-  onTryAccent: (color: string | null) => void;
+  onTry: Try;
 }) {
   const change = (next: ThemeChange) => edit("theme", (site) => setTheme(site, next));
   const { accent } = theme.colors;
+  const mix = mixOf(theme.fonts);
+  // Leaving while something is tried takes its button away before the pointer can leave it.
+  useEffect(() => () => onTry(null), [onTry]);
 
   return (
     <>
-      <style href="sample-fonts" precedence="default">
-        {sampleFonts}
-      </style>
+      <SampleFonts />
       <Group title="Accent color">
         <div className="flex flex-wrap items-center gap-1 desk:gap-2">
           {accents.map(({ name, color }) => (
@@ -45,39 +52,54 @@ export function LookPanel({
             </button>
           ))}
           <ColorPicker
-            color={accent}
-            onTry={onTryAccent}
-            onPick={(color) => {
-              onTryAccent(null);
-              change({ colors: { accent: color } });
-            }}
+            color={shownAccent}
+            onTry={(color) => onTry((site) => setTheme(site, { colors: { accent: color } }))}
+            onPick={(color) => change({ colors: { accent: color } })}
           />
         </div>
       </Group>
       <Group title="Fonts" note="headline / text">
-        <div className="grid grid-cols-2 gap-2">
-          {(Object.keys(pairings) as PairingId[]).map((id) => {
-            const { label, heading, body } = pairings[id];
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={theme.fonts === id}
-                onClick={() => change({ fonts: id })}
-                className="min-w-0 rounded-control border border-line-strong bg-raised px-3 py-2.5 text-left transition hover:border-muted aria-pressed:border-fg aria-pressed:shadow-[0_0_0_1px_var(--color-fg)]"
-              >
-                <span style={{ fontFamily: fontStack(heading) }} className="block text-xl leading-tight">
-                  {label}
-                </span>
-                <span
-                  style={{ fontFamily: fontStack(body) }}
-                  className="mt-1 block truncate text-[0.6875rem] text-soft"
-                >
-                  {heading.family === body.family ? body.family : `${heading.family} / ${body.family}`}
-                </span>
-              </button>
-            );
-          })}
+        <div className="grid gap-5">
+          {pairingGroups.map(({ label, ids }) => (
+            <div key={label} role="group" aria-label={label}>
+              <h3 className="mb-2 text-[0.8125rem] text-soft">{label}</h3>
+              <div className="grid grid-cols-2 gap-2">
+                {ids.map((id) => {
+                  const [heading, body] = [fonts[pairings[id].heading], fonts[pairings[id].body]];
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={theme.fonts === id}
+                      onClick={() => change({ fonts: id })}
+                      {...trying(onTry, (site) => setTheme(site, { fonts: id }))}
+                      className={`min-w-0 px-3 py-2.5 text-left ${tile}`}
+                    >
+                      <span style={{ fontFamily: fontStack(heading) }} className="block truncate text-xl leading-tight">
+                        {pairings[id].label}
+                      </span>
+                      <span style={{ fontFamily: fontStack(body) }} className="mt-1 block truncate text-[0.6875rem] text-soft">
+                        {heading === body ? body.family : `${heading.family} / ${body.family}`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </Group>
+      <Group title="Mix your own">
+        <div className="grid gap-3">
+          {(["heading", "body"] as const).map((part) => (
+            <FontPicker
+              key={part}
+              label={part === "heading" ? "Headline font" : "Text font"}
+              current={mix[part]}
+              onPick={(id) => change({ fonts: { ...mix, [part]: id } })}
+              onTry={(id) => onTry(id && ((site) => setTheme(site, { fonts: { ...mix, [part]: id } })))}
+            />
+          ))}
         </div>
       </Group>
       <Group title="Corners">
@@ -97,18 +119,6 @@ export function LookPanel({
         />
       </Group>
     </>
-  );
-}
-
-function Group({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
-  return (
-    <section className="border-b border-line p-4">
-      <h2 className="mb-3 flex justify-between text-sm font-medium">
-        {title}
-        {note && <span className="font-normal text-muted">{note}</span>}
-      </h2>
-      {children}
-    </section>
   );
 }
 

@@ -1,8 +1,10 @@
 import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import { io } from "next/cache";
+import { ButtonLink } from "@/components/button";
+import { TemplateCards } from "@/components/template-cards";
+import { TemplateChoice } from "@/components/template-choice";
 import { listSites } from "@/lib/site/store";
-import { CopySample } from "./copy-sample";
 import { DashboardFrame, grid } from "./frame";
 import { KeepFresh } from "./keep-fresh";
 import { PromptForm } from "./prompt-form";
@@ -20,27 +22,46 @@ export default async function DashboardPage() {
   if (sites.length === 0) {
     return (
       <DashboardFrame>
-        <PromptForm />
-        <section className="mt-10 flex flex-col items-start gap-4 border-t border-line pt-10">
-          <h2 className="text-heading">Or start from a sample</h2>
-          <p className="max-w-md text-soft">
-            Get your own copy of our sample portfolio. Change the words, the look and the sections,
-            and it saves as you go.
-          </p>
-          <CopySample />
-        </section>
+        <TemplateChoice>
+          <PromptForm />
+          <Designs />
+        </TemplateChoice>
       </DashboardFrame>
     );
   }
   return (
-    <DashboardFrame action={<CopySample />}>
-      <PromptForm />
-      <KeepFresh sites={sites.map(({ id, revision }) => ({ id, revision }))} />
-      <ul className={grid}>
-        {sites.map((site) => (
-          <SiteCard key={site.id} site={site} now={now} />
-        ))}
-      </ul>
+    <DashboardFrame
+      action={
+        <ButtonLink href="#designs" variant="secondary">
+          Start from a design
+        </ButtonLink>
+      }
+    >
+      <TemplateChoice>
+        <PromptForm />
+        <KeepFresh sites={sites.map(({ id, revision }) => ({ id, revision }))} />
+        <ul className={grid}>
+          {sites.map((site) => (
+            <SiteCard key={site.id} site={site} now={now} />
+          ))}
+        </ul>
+        <Designs />
+      </TemplateChoice>
     </DashboardFrame>
+  );
+}
+
+function Designs() {
+  return (
+    <section id="designs" aria-labelledby="designs-title" className="mt-16 scroll-mt-8 border-t border-line pt-10 desk:mt-20">
+      <h2 id="designs-title" className="text-heading">
+        Or start from a design
+      </h2>
+      <p className="mt-2 max-w-lg text-pretty text-soft">
+        Choose one and describe the site above, and the AI puts your words in it. Or take it as it is
+        and change it by hand.
+      </p>
+      <TemplateCards className="mt-8" />
+    </section>
   );
 }

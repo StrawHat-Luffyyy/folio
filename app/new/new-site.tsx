@@ -3,47 +3,49 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/button";
-import { PromptCard, useSavedPrompt } from "@/components/saved-prompt";
+import { PromptCard, useSavedStart } from "@/components/saved-prompt";
 import { reportError } from "@/lib/analytics/client";
-import { clearSavedPrompt } from "@/lib/saved-prompt";
-import { startBuild } from "./actions";
+import { clearSavedStart } from "@/lib/saved-prompt";
+import { startSite } from "./actions";
 
-/** Turns the prompt typed before signing up into a site, and opens it. */
+/** Turns what was typed and chosen before signing up into a site, and opens it. */
 export function NewSite() {
-  const prompt = useSavedPrompt();
+  const start = useSavedStart();
+  const { prompt = "", template = null } = start ?? {};
   const router = useRouter();
   const [problem, setProblem] = useState("");
   const [tries, setTries] = useState(0);
   const [isLeaving, setLeaving] = useState(false);
-  /** The same for each try of one prompt, so that trying again can't make a second site. */
-  const last = useRef({ prompt: "", id: "" });
+  /** The same for each try of one start, so that trying again can't make a second site. */
+  const last = useRef({ what: "", id: "" });
 
-  // Logging in leads here too. Without a prompt, people want the sites they have.
-  const hasNone = prompt !== undefined && !prompt && !isLeaving;
+  // Logging in leads here too. Without anything to start from, people want the sites they have.
+  const hasNone = start === null && !isLeaving;
   useEffect(() => {
     if (hasNone) router.replace("/dashboard");
   }, [hasNone, router]);
 
   useEffect(() => {
-    if (!prompt) return;
+    if (!prompt && !template) return;
     // React mounts twice in development. Waiting a moment makes one site, not two.
     const timer = setTimeout(async () => {
-      if (last.current.prompt !== prompt) last.current = { prompt, id: crypto.randomUUID() };
+      const what = `${template} ${prompt}`;
+      if (last.current.what !== what) last.current = { what, id: crypto.randomUUID() };
       try {
-        const started = await startBuild(prompt, last.current.id);
+        const started = await startSite(prompt, last.current.id, template);
         if ("problem" in started) return setProblem(started.problem);
         setLeaving(true);
-        clearSavedPrompt(prompt);
+        clearSavedStart({ prompt, template });
         router.replace(`/editor/${started.siteId}`);
       } catch (error) {
         reportError(error);
-        setProblem("That didn’t work. Your prompt is still here, so try again in a moment.");
+        setProblem("That didn’t work. Everything is still here, so try again in a moment.");
       }
     });
     return () => clearTimeout(timer);
-  }, [prompt, router, tries]);
+  }, [prompt, template, router, tries]);
 
-  if (!prompt) {
+  if (!start) {
     return (
       <p role="status" className="text-soft">
         Loading…
@@ -54,9 +56,10 @@ export function NewSite() {
     <>
       <h1 className="text-title text-balance">{problem ? "We couldn’t start" : "Opening the editor"}</h1>
       <p role="status" className="text-soft">
-        {problem || "Your page gets built there, one section at a time."}
+        {problem ||
+          (prompt ? "Your page gets built there, one section at a time." : "Your copy of the design is there to change by hand.")}
       </p>
-      <PromptCard label="Your prompt" prompt={prompt} />
+      <PromptCard label={prompt ? "Your prompt" : "Your design"} {...start} />
       {problem && (
         <div className="flex flex-wrap gap-3">
           <Button
@@ -68,7 +71,7 @@ export function NewSite() {
             Try again
           </Button>
           <ButtonLink href="/" variant="secondary">
-            Write a different prompt
+            Start with something else
           </ButtonLink>
         </div>
       )}

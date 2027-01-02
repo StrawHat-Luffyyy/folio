@@ -2,25 +2,29 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
-import { startBuild } from "@/app/new/actions";
+import { startSite } from "@/app/new/actions";
 import { Button } from "@/components/button";
+import { ChosenTemplate, useTemplateChoice } from "@/components/template-choice";
 import { reportError, track } from "@/lib/analytics/client";
 import { MAX_PROMPT, tooLong } from "@/lib/saved-prompt";
+import { templateList } from "@/lib/site/templates/list";
 
-/** Describes a new site, which the AI then builds in the editor. */
+/** Describes a new site, which the AI then builds in the editor, or takes a design as it is. */
 export function PromptForm() {
   const router = useRouter();
   const [prompt, setPrompt] = useState("");
   const [problem, setProblem] = useState("");
   const [isStarting, start] = useTransition();
-  const box = useRef<HTMLTextAreaElement>(null);
-  /** Trying again with the same words can't make a second site. */
-  const last = useRef({ text: "", id: "" });
+  const { chosen, box } = useTemplateChoice();
+  /** A design without words is copied as it is. */
+  const isCopy = chosen !== null && !prompt.trim();
+  /** Trying again with the same words and design can't make a second site. */
+  const last = useRef({ what: "", id: "" });
 
   function submit() {
     if (isStarting) return;
     const text = prompt.trim();
-    if (!text || text.length > MAX_PROMPT) {
+    if ((!text && !chosen) || text.length > MAX_PROMPT) {
       setProblem(text ? tooLong : "Describe your site first. A sentence is enough.");
       box.current?.focus();
       return;
@@ -29,15 +33,16 @@ export function PromptForm() {
     track("prompt_submitted", {
       source: "dashboard",
       used_chip: false,
-      template: null,
+      template: chosen,
       prompt_length: text.length,
     });
-    if (last.current.text !== text) last.current = { text, id: crypto.randomUUID() };
+    const what = `${chosen} ${text}`;
+    if (last.current.what !== what) last.current = { what, id: crypto.randomUUID() };
     start(async () => {
       try {
-        const started = await startBuild(text, last.current.id);
+        const started = await startSite(text, last.current.id, chosen);
         if ("problem" in started) return setProblem(started.problem);
-        last.current = { text: "", id: "" };
+        last.current = { what: "", id: "" };
         router.push(`/editor/${started.siteId}`);
       } catch (error) {
         reportError(error);
@@ -58,6 +63,7 @@ export function PromptForm() {
       <label htmlFor="new-site" className="text-heading">
         Describe a new site
       </label>
+      <ChosenTemplate className="mt-3" />
       {/* ph-no-capture keeps what people type out of PostHog entirely. */}
       <textarea
         ref={box}
@@ -75,7 +81,9 @@ export function PromptForm() {
         }}
         aria-invalid={problem !== ""}
         aria-describedby="new-site-problem"
-        placeholder="Who it’s for and what it should say, or paste your resume"
+        placeholder={
+          chosen ? templateList[chosen].prompt : "Who it’s for and what it should say, or paste your resume"
+        }
         className="ph-no-capture mt-3 block field-sizing-content max-h-72 min-h-20 w-full resize-none bg-transparent text-base leading-normal text-fg outline-none placeholder:text-muted"
       />
       <div className="mt-3 flex items-center justify-between gap-4">
@@ -83,7 +91,7 @@ export function PromptForm() {
           {problem}
         </p>
         <Button type="submit" disabled={isStarting} className="disabled:opacity-60">
-          {isStarting ? "One moment…" : "Build my site"}
+          {isStarting ? "One moment…" : isCopy ? "Use it as it is" : "Build my site"}
         </Button>
       </div>
     </form>

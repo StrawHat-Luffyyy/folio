@@ -89,6 +89,8 @@ const attacks: Record<string, string> = {
   "image with data": `<img src="data:image/svg+xml,<svg onload=alert(1)>">`,
   "image srcset": `<img src="/samples/cup.webp" srcset="https://evil.test/x.png 2x">`,
   "picture source": `<picture><source srcset="https://evil.test/x.png"><img src="/samples/cup.webp"></picture>`,
+  "name on a link, an image and a list": `<a name="body" href="#x">x</a><img name="cookie" src="/samples/cup.webp"><ul name="main"><li>x</li></ul>`,
+  "handler on a named fold": `<details name="x" ontoggle=alert(1) onbeforetoggle=alert(1) open><summary name="y">x</summary></details>`,
   "old background attribute": `<table background="https://evil.test/x.png"><tr><td background="//evil.test/x.png">x</td></tr></table>`,
 };
 
@@ -157,6 +159,8 @@ async function expectSafe(site: Site) {
     expect(node.tagName).not.toMatch(/^(style|link|meta|title)$/);
     for (const { name, value } of node.attrs) {
       if (isWrapper && name === "id") continue;
+      // On other elements a name can become a variable on the document.
+      if (node.tagName === "details" && name === "name") continue;
       expect(name).toMatch(ALLOWED_ATTRIBUTE);
       if (name === "href") expect(value).toMatch(/^(https?:|mailto:|tel:|#)/);
       if (name === "src") expect(value).toMatch(/^\/samples\/[\w-]+\.webp$/);
@@ -244,6 +248,7 @@ describe("safe content stays", () => {
     `<ul role="list"><li>One</li><li hidden="">Two</li></ul>`,
     `<table><tbody><tr><th scope="row">A</th><td colspan="2">B</td></tr></tbody></table>`,
     `<details open=""><summary>Why?</summary><p>Because.</p></details>`,
+    `<details name="prints"><summary>One</summary></details>`,
     `<img src="/samples/cup.webp" alt="A cup" loading="lazy">`,
     `<a href="https://github.com/maya?tab=repos" aria-label="GitHub">Code</a>`,
     `<time datetime="2026-01">January</time>`,

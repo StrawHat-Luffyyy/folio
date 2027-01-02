@@ -1,4 +1,4 @@
-import type { PairingId } from "./theme";
+import type { FontMix, PairingId } from "./theme";
 
 export type Site = {
   theme: Theme;
@@ -9,7 +9,8 @@ export type Site = {
 export type Theme = {
   /** Hex colors. Paper is the background and ink the text; dark mode swaps them. */
   colors: { paper: string; ink: string; accent: string };
-  fonts: PairingId;
+  /** A curated pairing, or a headline and a text font of their own. */
+  fonts: PairingId | FontMix;
   corners: "sharp" | "soft" | "round";
   mode: "light" | "dark";
 };

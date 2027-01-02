@@ -84,7 +84,7 @@ Treat this as a real product with paying users, not a demo.
 
 - A site is a list of sections (each with a name and its HTML), plus a theme and page info. Section HTML uses Tailwind classes and the theme's colors and fonts.
 - Every change to a site is cleaned before it's saved: no scripts, event handlers, iframes or forms, and images only from our own storage. Normal links to other sites (GitHub, LinkedIn) are fine.
-- The editor and the AI change a site through the same small set of functions. Nothing edits a site any other way. They are in `lib/site/change.ts`; `clean.ts` beside it is the filter and `render.ts` turns a site into a page. `lib/ai/build.ts` runs the AI build. `lib/ai/edit.ts` asks for a chat edit, and the editor applies it with `lib/site/ask.ts`. `store.ts` loads and saves sites, and only ever for the user it is given. A new way past the filter gets a case in `attacks.test.ts`.
+- The editor and the AI change a site through the same small set of functions. Nothing edits a site any other way. They are in `lib/site/change.ts`; `clean.ts` beside it is the filter and `render.ts` turns a site into a page. `templates/` beside it has the three designs people can start from, and `words.ts` swaps their texts without touching the design. `lib/ai/build.ts` runs the AI build, and `fill.ts` the one that fills a template. `lib/ai/edit.ts` asks for a chat edit, and the editor applies it with `lib/site/ask.ts`. `store.ts` loads and saves sites, and only ever for the user it is given. A new way past the filter gets a case in `attacks.test.ts`.
 - Published sites live at `/s/their-name` and load no JavaScript except the view counter.
 
 ## Rules (ask before changing these)

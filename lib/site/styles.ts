@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { compile } from "tailwindcss";
 import { classNames } from "./clean";
-import { fontFaces, fontsOf, themeTokens, type Font } from "./theme";
+import { fontFaces, fontsInClasses, fontsOf, themeTokens, type Font } from "./theme";
 import type { Theme } from "./types";
 
 // Copies of Tailwind's own files. Next.js can't import CSS as text, and its build doesn't
@@ -17,7 +17,8 @@ const base = `
   body { background: var(--color-page); color: var(--color-ink); line-height: 1.55; overflow-wrap: break-word; }
   /* One long word, often in large type. This also lets the column around it shrink. */
   a[href^="mailto:"] { overflow-wrap: anywhere; }
-  h1, h2, h3, h4, h5, h6 { font-family: var(--font-heading); text-wrap: balance; }
+  /* Fonts with one weight stay as drawn, instead of being smeared to look bold. */
+  h1, h2, h3, h4, h5, h6 { font-family: var(--font-heading); text-wrap: balance; font-synthesis-weight: none; }
   summary { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
   ::selection { background: var(--color-accent); color: var(--color-on-accent); }
@@ -30,7 +31,7 @@ const base = `
 export async function compileStyles(
   theme: Theme,
   html: string,
-  { classes = [], fonts = fontsOf(theme) }: { classes?: readonly string[]; fonts?: Font[] } = {},
+  { classes = [], fonts }: { classes?: readonly string[]; fonts?: Font[] } = {},
 ): Promise<string> {
   const [defaults, preflight] = await tailwindFiles;
   const source = `
@@ -40,5 +41,7 @@ export async function compileStyles(
     @layer base { ${preflight} ${base} html { color-scheme: ${theme.mode}; } }
     @layer utilities { @tailwind utilities; }`;
   const tailwind = await compile(source);
-  return `${fontFaces(fonts)}\n${tailwind.build([...new Set([...classNames(html), ...classes])])}`;
+  const own = classNames(html);
+  const needed = fonts ?? [...new Set([...fontsOf(theme), ...fontsInClasses(own)])];
+  return `${fontFaces(needed)}\n${tailwind.build([...new Set([...own, ...classes])])}`;
 }

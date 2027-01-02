@@ -41,12 +41,30 @@ function edit(target: string) {
   return { html, changes: ["Sample change: switched italics"], reply: "" };
 }
 
+/** Shows where words go in a template, by their numbers. */
+function fill(prompt: string) {
+  const texts = [...prompt.matchAll(/^(\d+)\. (.+?), up to \d+ characters: ("(?:[^"\\]|\\.)*")/gm)].map(([, number, , json]) => {
+    const old: string = JSON.parse(json);
+    const words = old.includes("\n") ? `Sample\n*words ${number}.*` : old.includes("*") ? "Sample *Name*" : `Sample words ${number}`;
+    return { number: Number(number), words, link: "" };
+  });
+  return { texts };
+}
+
+function plan(prompt: string) {
+  const [, listed = ""] = prompt.split("The sample's words, by section:\n");
+  const names = [...listed.matchAll(/^(\S.*):$/gm)].map(([, name]) => name);
+  return { audience: brief.audience, title: "Sample Name", description: "Sample content, not written by AI.", names };
+}
+
 function answer(prompt: string): string {
   // What someone wrote can look like one of our own lines.
   const ours = prompt.replace(/<request>\n[\s\S]*?\n<\/request>/g, "");
   const target = ours.match(/<target>\n([\s\S]*?)\n<\/target>/);
   if (target) return JSON.stringify(edit(target[1].trim()));
   if (/^Now sketch the page/m.test(ours)) return JSON.stringify(sketch);
+  if (/^Now plan the words\.$/m.test(ours)) return JSON.stringify(plan(ours));
+  if (/^Now write the words of section/m.test(ours)) return JSON.stringify(fill(ours.slice(ours.lastIndexOf("Now write the words of section"))));
   const number = Number(ours.match(/^Now write section (\d+) of/m)?.[1] ?? 0);
   if (number < 1) return JSON.stringify(brief);
   // A page that a real model began can have more sections than the sample.

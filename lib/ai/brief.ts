@@ -1,10 +1,16 @@
 import "server-only";
 import { briefAnswer, type Brief, type BriefAnswer } from "@/lib/site/build";
 import { insertSection, setPageInfo, setTheme } from "@/lib/site/change";
-import { contrast, readableOn } from "@/lib/site/theme";
+import { contrast, fonts, pairingIds, pairings, readableOn, type PairingId } from "@/lib/site/theme";
 import type { Site, Theme } from "@/lib/site/types";
 import { generate, type Job } from "./generate";
 import { contentRules, quote, taste } from "./rules";
+
+function describePairing(id: PairingId): string {
+  const { heading, body, suits } = pairings[id];
+  const families = heading === body ? fonts[heading].family : `${fonts[heading].family} with ${fonts[body].family}`;
+  return `  - ${id}: ${families}. For ${suits}.`;
+}
 
 const instructions = `You are the art director of Folio, which makes one-page websites. Read a request and write the design brief a designer will follow to build the page, one section at a time.
 
@@ -17,7 +23,8 @@ The brief:
 - Choose 4 to 8 sections, only ones the request has something to say in. A link page needs few.
 - Give each fact a home in exactly one section.
 - Choose colors for this subject. paper is a light color and ink a dark one, far apart. Avoid the obvious choices: purple or blue on white, cream with terracotta, black with neon green.
-- Fonts: modern is Geist, editorial is Fraunces with Inter, tech is Space Grotesk with JetBrains Mono, bold is Syne with Manrope.`;
+- Fonts: the pairing sets the voice more than anything else. Choose the one whose character fits this subject best, as listed below, and not simply the safest. modern is only for subjects that really are neutral.
+${pairingIds.map(describePairing).join("\n")}`;
 
 export const askForBrief = (job: Job, prompt: string) =>
   generate({

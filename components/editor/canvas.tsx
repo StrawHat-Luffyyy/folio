@@ -163,6 +163,8 @@ export function Canvas({
     } else if (target && !target.closest("[contenteditable]")) {
       press(target, { x: event.clientX, y: event.clientY });
     }
+    // A press on the title of a fold that's being edited places the cursor and leaves the fold as it is.
+    if (page?.isEditing && target?.closest("summary")) event.preventDefault();
   });
 
   const handleKey = useEffectEvent((event: KeyboardEvent) => {

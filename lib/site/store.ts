@@ -4,6 +4,7 @@ import { database } from "@/lib/db";
 import { MAX_UNDO, type Save, type SaveResult } from "./autosave";
 import { isFinished, readBuild, type Build } from "./build";
 import { createSite as newSite, restoreSite } from "./change";
+import type { TemplateId } from "./templates/list";
 import { SiteError, type Site } from "./types";
 
 /*
@@ -64,11 +65,23 @@ export async function getSite(userId: string, siteId: string): Promise<SavedSite
   );
 }
 
-/** Saves a new site for this user and returns its id. */
-export async function createSite(userId: string, site: Site): Promise<string> {
-  const { id } = await database()
-    .orm.public.Site.select("id")
-    .create({ userId, draft: read(site) });
+/**
+ * Saves a new site for this user and returns its id. The browser can pick the id, so that sending
+ * the same one again, when the answer got lost, gives the site it made the first time.
+ */
+export const createSite = (userId: string, site: Site, id: string = crypto.randomUUID()): Promise<string> =>
+  makeOnce(userId, id, { draft: read(site) });
+
+async function makeOnce(userId: string, id: string, fields: { draft: Site; build?: Build }): Promise<string> {
+  if (!isId(id)) throw new Error("That isn't a site id.");
+  const isMade = () => database().orm.public.Site.select("id").where({ id, userId }).first();
+  if (await isMade()) return id;
+  try {
+    await database().orm.public.Site.select("id").create({ id, userId, ...fields });
+  } catch (error) {
+    // The first one was still being made.
+    if (!(await isMade())) throw error;
+  }
   return id;
 }
 
@@ -139,24 +152,15 @@ async function changeSteps(orm: Transaction["orm"], siteId: string, undone: numb
 /** Whether this can be the id of a new site. */
 export const isId = (id: unknown): id is string => typeof id === "string" && ID.test(id);
 
-/**
- * Makes an empty site for the AI to build from this prompt. The browser picks the id, so that
- * sending the same one again, when the answer got lost, gives the site it made the first time.
- */
-export async function createBuild(userId: string, prompt: string, id: string = crypto.randomUUID()): Promise<string> {
-  if (!isId(id)) throw new Error("That isn't a site id.");
-  const isMade = () => database().orm.public.Site.select("id").where({ id, userId }).first();
-  if (await isMade()) return id;
-  const build: Build = { requestId: crypto.randomUUID(), prompt, brief: null, done: 0, activeMs: 0 };
-  try {
-    await database()
-      .orm.public.Site.select("id")
-      .create({ id, userId, draft: newSite({ info: { title: "New site" } }).site, build });
-  } catch (error) {
-    // The first one was still being made.
-    if (!(await isMade())) throw error;
-  }
-  return id;
+/** Makes an empty site for the AI to build from this prompt, in a template's design if there is one. */
+export function createBuild(
+  userId: string,
+  prompt: string,
+  id: string = crypto.randomUUID(),
+  template?: TemplateId,
+): Promise<string> {
+  const build: Build = { requestId: crypto.randomUUID(), prompt, template, brief: null, done: 0, activeMs: 0 };
+  return makeOnce(userId, id, { draft: newSite({ info: { title: "New site" } }).site, build });
 }
 
 /**

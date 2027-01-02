@@ -5,7 +5,9 @@ import { Features } from "@/components/landing/features";
 import { FinalCta, SiteFooter } from "@/components/landing/final-cta";
 import { Hero, SiteHeader } from "@/components/landing/hero";
 import { Pricing } from "@/components/landing/pricing";
+import { TemplateRow } from "@/components/landing/template-row";
 import { Templates } from "@/components/landing/templates";
+import { TemplateChoice } from "@/components/template-choice";
 
 export default function LandingPage() {
   return (
@@ -18,7 +20,10 @@ export default function LandingPage() {
       </a>
       <SiteHeader />
       <main id="main" tabIndex={-1} className="outline-none">
-        <Hero />
+        <TemplateChoice>
+          <Hero />
+          <TemplateRow />
+        </TemplateChoice>
         <Features />
         <Templates />
         <Pricing />

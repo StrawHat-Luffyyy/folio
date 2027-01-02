@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { withoutHidden } from "./clean";
 import { compileStyles } from "./styles";
-import { toolbarClasses } from "./edit";
+import { textClasses } from "./text";
 import { allFonts, fontFiles, type Font } from "./theme";
 import type { Section, Site } from "./types";
 
@@ -12,7 +12,7 @@ export async function renderPage(site: Site): Promise<string> {
 }
 
 /**
- * The page inside the editor. Its CSS already covers every theme and every toolbar button, so
+ * The page inside the editor. Its CSS already covers every theme and every button for text, so
  * hand edits need no server. Hidden elements are in it, hidden sections only in its CSS. So are
  * the earlier versions in `past`, because Undo can bring back a section that's gone by now.
  */
@@ -23,7 +23,7 @@ export async function renderCanvas(site: Site, past: Site[] = []): Promise<strin
 /** The CSS for an open canvas after the AI wrote something new. The fonts are in the page already. */
 export function canvasCss(site: Site, past: Site[] = [], fonts: Font[] = []): Promise<string> {
   const html = new Set([site, ...past].flatMap(({ sections }) => sections.map((s) => s.html)));
-  return compileStyles(site.theme, [...html].join("\n"), { classes: toolbarClasses, fonts });
+  return compileStyles(site.theme, [...html].join("\n"), { classes: textClasses, fonts });
 }
 
 const canvasStyles = `

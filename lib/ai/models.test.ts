@@ -88,6 +88,13 @@ test("the sample answers each kind of request in its shape", async () => {
   expect(briefAnswer.parse(JSON.parse(brief)).sections).toHaveLength(samplePortfolio.sections.length);
   const sketch = sketchAnswer.parse(JSON.parse(await ask("<request>\nA page\n</request>\n\nNow sketch the page.")));
   expect(sketch.sections).toHaveLength(samplePortfolio.sections.length);
+  const plan = JSON.parse(await ask("<request>\nA page\n</request>\n\nThe sample's words, by section:\nIntro:\n  \"Mira\"\nLinks:\n  \"Book\"\n\nNow plan the words."));
+  expect(plan.names).toEqual(["Intro", "Links"]);
+  const texts = await ask('Now write the words of section 1 of 2, Intro:\n1. heading, up to 9 characters: "Mira *Sen*"\n2. text, up to 9 characters: "Hello"');
+  expect(JSON.parse(texts).texts).toEqual([
+    { number: 1, words: "Sample *Name*", link: "" },
+    { number: 2, words: "Sample words 2", link: "" },
+  ]);
   expect(section).toContain("Selected work");
   expect(section).not.toContain("data-id");
   expect(JSON.parse(edit).html).toBe('<h1 data-id="a1" class="italic text-xl">Maya</h1>');

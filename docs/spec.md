@@ -23,13 +23,14 @@ A user is activated when they publish a site in their first session.
 
 If a build fails partway, finished sections stay and "Continue" picks up from the next one. The AI never invents facts such as employers, numbers or quotes. It leaves a clearly marked placeholder when something is missing.
 
-**Templates.** A portfolio, a landing page and a link page. They are optional, stored in the code and written in the site format. The AI replaces the content with the user's own and keeps the design.
+**Templates.** A portfolio, a landing page and a link page. They are optional, stored in the code and written in the site format. Each has a public preview at `/templates/[template]`, at desktop and phone width, and can be chosen there, on the landing page or on the dashboard. With a few words about the user, the AI replaces the sample's words with theirs and keeps the design: it only writes texts, never HTML. Without any, the user gets their own copy to change by hand, and no AI is used. Photos stay as placeholders until the user replaces them.
 
 **Editor.** As in `editor.html`:
 
 - Left: chat with suggestion chips. If an element or section is selected, a request changes only that. Each reply lists what changed and has an Undo button.
 - Center: the page at desktop or phone width. Click to select, double-click to edit text. The floating toolbar handles bold, italic, alignment, links, images, hide, and moving, duplicating or deleting a section.
-- Right: Look (accent color, font pairing, corners, light or dark) and Sections (show, hide, reorder, duplicate, delete, add with AI).
+- Right: Look (accent color, font pairing or a mix of any two fonts, corners, light or dark), Text (for the selected text: ready-made styles, font, weight, size, spacing, line height, alignment, case, gradient and outline) and Sections (show, hide, reorder, duplicate, delete, add with AI).
+- Fonts, text styles and accent colors are drawn as they look, and show on the page while pointed at, before they are chosen.
 - Top: site name, save status, undo, AI edits left, Preview and Publish.
 - On a phone, the page fills the screen and the side panels open as sheets.
 
@@ -58,11 +59,11 @@ Edits autosave shortly after the user stops. Undo still works after a reload, up
 
 ## Site format
 
-A site is a theme (colors, font pairing, corners, mode), page info (title, description) and an ordered list of sections. Each section has an id, a name, a hidden flag and its HTML. Section HTML uses Tailwind classes and the theme's colors and fonts. Elements carry stable ids, so the toolbar and the AI can target one of them.
+A site is a theme (colors, a font pairing or two fonts, corners, mode), page info (title, description) and an ordered list of sections. Each section has an id, a name, a hidden flag and its HTML. Section HTML uses Tailwind classes and the theme's colors and fonts. Elements carry stable ids, so the toolbar and the AI can target one of them.
 
 One small set of functions is the only way to change a site: set theme, set page info, insert, replace, move, show or hide and delete a section, and update an element. The editor, AI, templates and undo all go through it.
 
-The server compiles the Tailwind classes each site uses into its CSS. Theme fonts come from a fixed list that we host.
+The server compiles the Tailwind classes each site uses into its CSS. Fonts come from a fixed list of free ones that we host, in `lib/site/theme.ts`. A page only loads the ones it uses.
 
 ## Safety rules
 

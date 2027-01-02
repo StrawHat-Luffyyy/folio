@@ -1,5 +1,5 @@
 import "server-only";
-import { corners, pairings } from "@/lib/site/theme";
+import { corners, fontIds, fonts, kinds, pairOf } from "@/lib/site/theme";
 import type { Site, Theme } from "@/lib/site/types";
 
 /* What every prompt that writes HTML has to say. The filter in clean.ts enforces what matters. */
@@ -15,8 +15,11 @@ Facts:
 - Where the page needs a fact that is missing, write a short placeholder in square brackets that says what to add, such as [Add your email]. Use few of them, and leave a part out when it would be mostly placeholders.
 - Write in the language of the request. Be specific and plain, in the voice of the person or the product. No filler such as "passionate about", "unlock", "elevate" or "seamless".`;
 
+/** As classes, with what kind they are. */
+const otherFonts = fontIds.map((id) => `font-${id} (${kinds[fonts[id].kind].label.toLowerCase()})`).join(", ");
+
 export function htmlRules(theme: Theme): string {
-  const { heading, body } = pairings[theme.fonts];
+  const { heading, body } = pairOf(theme);
   return `HTML:
 - Plain semantic HTML with Tailwind CSS v4 classes. No scripts, style tags or style attributes, event handlers, forms, inputs, buttons, iframes, SVG or icon fonts. They are removed.
 - No images and no image placeholders. Build interest from type, space, lines, color and layout.
@@ -26,7 +29,8 @@ export function htmlRules(theme: Theme): string {
 Theme. Only these exist. Tailwind's own palette (gray-500, white, black and so on), font-sans and rounded-lg do not:
 - Colors: page (background), surface (slightly raised), line (borders), soft (quiet text), ink (main text), accent, on-accent (text on accent). Used as bg-page, text-soft, border-line, bg-accent/10 and so on.
 - This page is ${theme.mode}: ${theme.mode === "dark" ? "light text on a dark background" : "dark text on a light background"}. Accent is ${theme.colors.accent}. Put text on bg-accent only in text-on-accent, and don't use text-accent for small text. text-soft only shows on page and surface: on a bg-ink band use text-page, and text-page/70 for quiet text.
-- Fonts: font-heading (${heading.family}), which h1-h6 already have, and font-body (${body.family}), which everything else has.
+- Fonts: font-heading (${heading.family}), which h1-h6 already have, and font-body (${body.family}), which everything else has. The two are enough for nearly everything.
+- More fonts, for the odd accent such as a handwritten note, or when a font or style is asked for: ${otherFonts}.
 - Corners: rounded-theme (${corners[theme.corners]}), rounded-full, or none.
 
 Layout:

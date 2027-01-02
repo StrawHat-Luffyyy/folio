@@ -61,3 +61,16 @@ export function Segments<T extends string>({
     </div>
   );
 }
+
+/** A part of a panel, with a line under it. */
+export function Group({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <section className="border-b border-line p-4">
+      <h2 className="mb-3 flex justify-between text-sm font-medium">
+        {title}
+        {note && <span className="font-normal text-muted">{note}</span>}
+      </h2>
+      {children}
+    </section>
+  );
+}

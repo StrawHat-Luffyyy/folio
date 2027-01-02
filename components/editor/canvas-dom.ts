@@ -224,6 +224,14 @@ export class PageView {
       },
       { signal },
     );
+    // In the title of a fold, letting go of the space bar would also fold it and end the editing.
+    node.addEventListener(
+      "keyup",
+      (event) => {
+        if (event.key === " ") event.preventDefault();
+      },
+      { signal },
+    );
     node.addEventListener(
       "beforeinput",
       (event) => {
@@ -270,14 +278,17 @@ function patchChildren(old: Element, next: Element | DocumentFragment) {
     const [a, b] = [node as Element, other as Element];
     for (const { name } of [...a.attributes]) {
       // `fill` looks after tabindex. Taking it away, even for a moment, drops focus.
-      if (name !== "tabindex" && !b.hasAttribute(name)) a.removeAttribute(name);
+      // And whether something is folded open is up to whoever is looking.
+      if (name !== "tabindex" && !isFold(a, name) && !b.hasAttribute(name)) a.removeAttribute(name);
     }
     for (const { name, value } of b.attributes) {
-      if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+      if (!isFold(a, name) && a.getAttribute(name) !== value) a.setAttribute(name, value);
     }
     patchChildren(a, b);
   });
 }
+
+const isFold = (node: Element, name: string) => name === "open" && node.localName === "details";
 
 function textNodes(node: Node): Text[] {
   return [...node.childNodes].flatMap((child) =>

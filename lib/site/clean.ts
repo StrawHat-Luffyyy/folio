@@ -42,7 +42,8 @@ const BY_TAG: Record<string, string[]> = {
   img: ["src", "alt", "width", "height", "loading"],
   time: ["datetime"],
   ol: ["start", "reversed"],
-  details: ["open"],
+  // Folds that share a name close each other. It's how a page without JavaScript switches things.
+  details: ["open", "name"],
   td: ["colspan", "rowspan"],
   th: ["colspan", "rowspan", "scope"],
   col: ["span"],
@@ -237,11 +238,11 @@ const short = (text: string) => {
 
 /* Reading and changing HTML that is already clean. */
 
-function parse(html: string, parent = "section") {
+export function parse(html: string, parent = "section") {
   return parseFragment(tree.createElement(parent as spec.TAG_NAMES, spec.NS.HTML, []), html, {});
 }
 
-function* elements(parent: Dom.ParentNode): Generator<Dom.Element> {
+export function* elements(parent: Dom.ParentNode): Generator<Dom.Element> {
   for (const node of parent.childNodes) {
     if (!tree.isElementNode(node)) continue;
     yield node;
@@ -249,7 +250,7 @@ function* elements(parent: Dom.ParentNode): Generator<Dom.Element> {
   }
 }
 
-const attribute = (node: Dom.Element, name: string) =>
+export const attribute = (node: Dom.Element, name: string) =>
   node.attrs.find((attr) => attr.name === name)?.value;
 
 export function elementIds(html: string): string[] {
@@ -260,6 +261,25 @@ export function classNames(html: string): string[] {
   return [...elements(parse(html))].flatMap(
     (node) => attribute(node, "class")?.split(" ") ?? [],
   );
+}
+
+export type ElementInfo = {
+  tag: string;
+  classes: string[];
+  words: string;
+  /** The element itself, then each one around it, from the inside out. */
+  around: { tag: string; classes: string[] }[];
+};
+
+/** What one element is, or null if it isn't here. */
+export function elementInfo(html: string, id: string): ElementInfo | null {
+  const node = [...elements(parse(html))].find((item) => attribute(item, "data-id") === id);
+  if (!node) return null;
+  const around: ElementInfo["around"] = [];
+  for (let at: Dom.ParentNode | null = node; at && tree.isElementNode(at); at = at.parentNode) {
+    around.push({ tag: at.tagName, classes: attribute(at, "class")?.split(" ") ?? [] });
+  }
+  return { ...around[0], words: words(node).replace(/\s+/g, " ").trim(), around };
 }
 
 /** Leaves out elements marked `hidden`, so a visitor can't find them in the page's source. */
@@ -286,6 +306,20 @@ export function hiddenElements(html: string): { id: string; label: string }[] {
   };
   look(parse(html));
   return found;
+}
+
+/** The names that folds here share, so that opening one closes the others. */
+export const foldNames = (html: string): string[] =>
+  [...elements(parse(html))].flatMap((node) => (node.tagName === "details" && attribute(node, "name")) || []);
+
+/** Renames the folds. They reach across the whole page, so two switches with one name would close each other. */
+export function renameFolds(html: string, rename: (name: string) => string): string {
+  const root = parse(html);
+  for (const node of elements(root)) {
+    const name = node.tagName === "details" && node.attrs.find((attr) => attr.name === "name");
+    if (name) name.value = rename(name.value);
+  }
+  return serialize(root);
 }
 
 /** A few words of some HTML, or what an image in it shows, to tell it apart from the rest. */
