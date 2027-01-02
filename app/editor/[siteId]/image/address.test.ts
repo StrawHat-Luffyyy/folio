@@ -289,6 +289,14 @@ describe("what comes back", () => {
     await expectNothingKept();
   });
 
+  test("a host that switches to another protocol is refused", async () => {
+    respond = (_request, response) => {
+      response.socket!.end("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: other\r\n\r\n");
+    };
+    expect(await get("https://photos.test/x.png")).toEqual(problem(imageProblems.address));
+    await expectNothingKept();
+  });
+
   test("a host that never answers is given up on", async () => {
     const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
       const stop = new AbortController();
@@ -317,3 +325,12 @@ test.each([
   ["http://example.com/a b.jpg#top", "https://example.com/a%20b.jpg"],
   ["https://example.com/a.jpg?w=1&token=x%2F", "https://example.com/a.jpg?w=1&token=x%2F"],
 ])("reads %s", (typed, address) => expect(imageAddress(typed)).toBe(address));
+
+test("an address that is fine stays fine, also when encoding makes it longer", () => {
+  const withSigns = (count: number) => imageAddress(`https://photos.test/${"界".repeat(count)}.png`);
+  // Each sign becomes nine characters. The editor and the server both check, one after the other.
+  const longest = withSigns(441);
+  expect(longest).toHaveLength(3993);
+  expect(imageAddress(longest!)).toBe(longest);
+  expect(withSigns(442)).toBeNull();
+});

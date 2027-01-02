@@ -38,13 +38,15 @@ export function isImage(bytes: Uint8Array): boolean {
 /** What the body of a request is when it's the address of an image, and not the image itself. */
 export const ADDRESS_TYPE = "text/uri-list";
 
+const MAX_ADDRESS = 4000;
+
 /**
  * The address to get an image from, or null if it isn't one we'd ask. Only public names on the
  * normal port, and always encrypted. Where a name leads is checked in image-download.ts.
  */
 export function imageAddress(typed: string): string | null {
   const text = typed.trim();
-  if (text.length > 4000) return null;
+  if (text.length > MAX_ADDRESS) return null;
   const full = /^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text.replace(/^\/\//, "")}`;
   if (!URL.canParse(full)) return null;
   const url = new URL(full);
@@ -53,7 +55,8 @@ export function imageAddress(typed: string): string | null {
   if (!url.hostname.includes(".") || /^[\d.]+$|^\[/.test(url.hostname)) return null;
   url.protocol = "https:";
   url.hash = "";
-  return url.href;
+  // Encoding can make it longer. What is returned here has to pass when it is checked again.
+  return url.href.length > MAX_ADDRESS ? null : url.href;
 }
 
 /** Where our uploads are, or null without a Blob store. next.config.ts works out the host. */

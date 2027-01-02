@@ -107,6 +107,8 @@ function ask(address: string, signal: AbortSignal): Promise<IncomingMessage> {
       resolve,
     )
       .on("error", reject)
+      // A host can also end it without an answer or an error, by switching to another protocol.
+      .on("close", () => reject(new Error("Closed without an answer")))
       .end();
   });
 }
