@@ -50,7 +50,7 @@ describe("publishing", () => {
     expect(await getPublished(slug)).toBeNull();
     const first = await publishSite(maya, siteId, 0, slug);
     expect(first).toEqual({ status: "published", slug, isNew: true, isFirst: true });
-    expect(await getPublished(slug)).toEqual({ id: siteId, site: samplePortfolio, revision: 0 });
+    expect(await getPublished(slug)).toEqual({ id: siteId, ownerId: maya, site: samplePortfolio, revision: 0 });
 
     expect(await edit("Changed")).toEqual({ status: "saved", revision: 1 });
     expect((await getDraft(maya, siteId))?.info.title).toBe("Changed");
@@ -103,7 +103,7 @@ describe("publishing", () => {
 
   test("refuses, and leaves alone, a page the AI is writing", async () => {
     const id = await createBuild(maya, "A portfolio");
-    await reserveRequest({ id: randomUUID(), userId: maya, siteId: id, kind: "build" });
+    await reserveRequest({ id: randomUUID(), userId: maya, siteId: id, kind: "build" }, 10);
     expect(await publishSite(maya, id, 0, slug)).toMatchObject({ status: "refused" });
     expect(await savePageInfo(maya, id, 0, info("Mine"))).toMatchObject({ status: "refused" });
     expect(await getSite(maya, id)).toMatchObject({ revision: 0 });
@@ -177,7 +177,7 @@ test("someone else can't do any of it", async () => {
   expect(await deleteSite(sam, siteId)).toBe(false);
   expect(await getDetails(sam, siteId)).toBeNull();
   expect(await deleteSite(maya, "x")).toBe(false);
-  expect(await getPublished(slug)).toEqual({ id: siteId, site: samplePortfolio, revision: 0 });
+  expect(await getPublished(slug)).toEqual({ id: siteId, ownerId: maya, site: samplePortfolio, revision: 0 });
 });
 
 test("deleting takes the live page too, and then the images", async () => {

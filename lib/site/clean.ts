@@ -82,7 +82,7 @@ export function safeLink(href: string): string | null {
   return ["http:", "https:", "mailto:", "tel:"].includes(url.protocol) ? url.href : null;
 }
 
-/** Classes become CSS, so they could load images, break out of the style tag or cut it short. */
+/** Classes become CSS, so they could load images, style the rest of the page, break out of the style tag or cut it short. */
 export function isSafeClass(className: string): boolean {
   if (className.length > MAX_CLASS_LENGTH || /[\\<;{}`]|\/\*/.test(className)) return false;
   // Free-form values sit in `w-[...]` or `w-(--name,...)`. Both can hold any CSS.
@@ -90,7 +90,7 @@ export function isSafeClass(className: string): boolean {
   if (open === -1) return true;
 
   const value = className.slice(open);
-  if (!isClosed(value)) return false;
+  if (!isClosed(value) || !staysInside(className)) return false;
 
   const withoutOwnImages = value.replace(
     /url\((['"]?)([^'"()]*)\1\)/g,
@@ -118,6 +118,38 @@ function isClosed(value: string): boolean {
     else if ((char === ")" || char === "]") && open.pop() !== char) return false;
   }
   return !open.length && !quote;
+}
+
+/**
+ * A variant such as `[body:has(&)_.x]:` styles whatever its selector finds, anywhere on the page. One that
+ * starts at the element itself, and has no second selector after a comma, finds nothing outside the section.
+ */
+function staysInside(className: string): boolean {
+  const variants = splitOutside(className, ":").slice(0, -1);
+  return variants.every(
+    (variant) =>
+      !variant.startsWith("[") || (variant.startsWith("[&") && splitOutside(variant.slice(1, -1), ",").length === 1),
+  );
+}
+
+/** Splits where the separator isn't in brackets or quotes. */
+function splitOutside(text: string, separator: string): string[] {
+  const parts = [""];
+  let depth = 0;
+  let quote = "";
+  for (const char of text) {
+    if (char === separator && !depth && !quote) {
+      parts.push("");
+      continue;
+    }
+    if (quote) {
+      if (char === quote) quote = "";
+    } else if (char === "'" || char === '"') quote = char;
+    else if (char === "(" || char === "[") depth++;
+    else if (char === ")" || char === "]") depth--;
+    parts[parts.length - 1] += char;
+  }
+  return parts;
 }
 
 type Options = {

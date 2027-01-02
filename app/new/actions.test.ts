@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, expect, test, vi } from "vitest";
-import { getSite, listSites } from "@/lib/site/store";
+import { finishRequest, getSite, listSites, reserveRequest } from "@/lib/site/store";
 import { templates } from "@/lib/site/templates";
 import { startSite } from "./actions";
 
 let signedIn: string | null;
-vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: signedIn }) }));
+vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: signedIn, has: () => false }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 beforeEach(() => void (signedIn = `user_${randomUUID()}`));
@@ -52,4 +52,21 @@ test("builds in a template's design when there are words too", async () => {
 test.each(["sample", "__proto__", "", 3])("makes nothing from %j, which isn't a template", async (template) => {
   expect(await startSite("A portfolio", randomUUID(), template as string)).toEqual({ problem: expect.any(String) });
   expect(await listSites(signedIn!)).toHaveLength(0);
+});
+
+test("without AI edits left it makes no empty site, but still copies a template", async () => {
+  const first = randomUUID();
+  await startSite("A portfolio", first);
+  for (let count = 0; count < 10; count++) {
+    const id = randomUUID();
+    await reserveRequest({ id, userId: signedIn!, siteId: first, kind: "edit" }, 10);
+    await finishRequest(signedIn!, id, "completed");
+  }
+  expect(await startSite("Another", randomUUID())).toEqual({ limit: "free" });
+  expect(await startSite("Another", randomUUID(), "links")).toEqual({ limit: "free" });
+  expect(await listSites(signedIn!)).toHaveLength(1);
+  // The same one sent again was made before the limit.
+  expect(await startSite("A portfolio", first)).toEqual({ siteId: first });
+  const copy = randomUUID();
+  expect(await startSite("", copy, "links")).toEqual({ siteId: copy });
 });

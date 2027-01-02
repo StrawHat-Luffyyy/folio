@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { Arrow, ButtonLink } from "@/components/button";
 import { Icon } from "@/components/icons";
+import { AI_EDITS, PRO_INCLUDES, STATS_DAYS } from "@/lib/billing/plan";
 import { SectionHeading } from "./section-heading";
 
 const plans: {
@@ -10,6 +11,7 @@ const plans: {
   per: string;
   includes: string[];
   action: string;
+  href: string;
   popular: boolean;
 }[] = [
   {
@@ -19,11 +21,12 @@ const plans: {
     per: "forever",
     includes: [
       "Unlimited one-page sites",
-      "10 AI edits a month",
+      `${AI_EDITS.free} AI edits a month`,
       "Unlimited edits by hand",
-      "Visitor stats for the last 7 days",
+      `Visitor stats for the last ${STATS_DAYS.free} days`,
     ],
     action: "Start for free",
+    href: "/sign-up",
     popular: false,
   },
   {
@@ -31,12 +34,9 @@ const plans: {
     what: "For when you’re actively job hunting.",
     price: "$9",
     per: "a month",
-    includes: [
-      "200 AI edits a month",
-      "Full visitor history, by source",
-      "Remove the “Made with Folio” badge",
-    ],
+    includes: PRO_INCLUDES,
     action: "Go Pro",
+    href: "/pricing",
     popular: true,
   },
 ];
@@ -83,7 +83,7 @@ export function Pricing() {
                 ))}
               </ul>
               <ButtonLink
-                href="/sign-up"
+                href={plan.href}
                 variant={plan.popular ? "primary" : "secondary"}
                 className="group mt-auto sm:self-start"
               >

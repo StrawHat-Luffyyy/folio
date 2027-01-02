@@ -15,8 +15,9 @@ export type Target = z.infer<typeof targetShape>;
 export const MAX_REQUEST = 2000;
 
 /**
- * What the server answers. `before` is the target the AI worked on, `note` why it changed nothing and
- * `problem` what went wrong.
+ * What the server answers. `before` is the target the AI worked on, `used` how many AI edits that makes
+ * this month, `note` why it changed nothing and `problem` what went wrong. With `limit` there are none
+ * left on that plan, and no model was asked.
  */
 export const editAnswer = z.discriminatedUnion("status", [
   z.object({
@@ -26,7 +27,9 @@ export const editAnswer = z.discriminatedUnion("status", [
     changes: z.array(z.string()),
     model: z.string(),
     css: z.string(),
+    used: z.number().int(),
   }),
+  z.object({ status: z.literal("limit"), plan: z.enum(["free", "pro"]), used: z.number().int() }),
   z.object({ status: z.literal("note"), note: z.string() }),
   z.object({ status: z.literal("problem"), problem: z.string() }),
 ]);

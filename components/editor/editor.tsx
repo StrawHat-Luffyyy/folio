@@ -2,10 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { EditsLeft } from "@/components/billing/edits-left";
+import { Paywall } from "@/components/billing/paywall";
 import { Button } from "@/components/button";
 import { Confirm } from "@/components/confirm";
 import { Logo } from "@/components/logo";
 import { usePublish } from "@/components/publish/use-publish";
+import type { Plan } from "@/lib/billing/plan";
 import { MAX_UNDO, type Autosave, type History } from "@/lib/site/autosave";
 import type { Build } from "@/lib/site/build";
 import { deleteSection, setSectionHidden, type Change } from "@/lib/site/change";
@@ -84,6 +87,8 @@ export function Editor({
   build,
   isRunning,
   publication,
+  plan,
+  used: usedBefore,
   unsaved,
 }: {
   siteId: string;
@@ -100,6 +105,9 @@ export function Editor({
   /** That build can still save, such as when the page was reloaded while it ran. */
   isRunning: boolean;
   publication: Publication;
+  plan: Plan;
+  /** AI edits this month, when the page was loaded. */
+  used: number;
   /** Carries on with this one's edits, which `history` has too. */
   unsaved?: Autosave;
 }) {
@@ -109,6 +117,15 @@ export function Editor({
   const { site, past, adopt, canUndo, apply, undo } = useSite(siteId, history, saving.autosave.change, (text) =>
     setMessage({ text, canUndo: false }),
   );
+  // The newest count wins, also when it is lower: a new month starts at zero, and a failed edit is given back.
+  const [used, setUsed] = useState(usedBefore);
+  const [loaded, setLoaded] = useState(usedBefore);
+  if (loaded !== usedBefore) {
+    setLoaded(usedBefore);
+    setUsed(usedBefore);
+  }
+  /** The plan that has no AI edits left, while the paywall says so. */
+  const [limit, setLimit] = useState<Plan | null>(null);
   const [asking, setAsking] = useState<"load" | "leave" | null>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
   const [tried, setTried] = useState<{ change: (site: Site) => Change } | null>(null);
@@ -156,6 +173,8 @@ export function Editor({
     onEnd() {
       setSelected(null);
     },
+    onUsed: setUsed,
+    onLimit: setLimit,
   });
   const chat = useChat(siteId, {
     autosave: saving.autosave,
@@ -164,6 +183,8 @@ export function Editor({
       return apply(...change);
     },
     onStyles: addStyles,
+    onUsed: setUsed,
+    onLimit: setLimit,
   });
   const isBuilding = building?.status === "building";
   /** The page can only be looked at, either because someone asked or because the AI is writing it. */
@@ -300,6 +321,7 @@ export function Editor({
   const publishing = usePublish({
     siteId,
     title: site.info.title,
+    plan,
     publication,
     async prepare() {
       // A text that is still being typed is on the page already, so it should go live too.
@@ -341,6 +363,8 @@ export function Editor({
           <IconButton icon="phone" label="Phone" aria-pressed={device === "phone"} onClick={() => setDevice("phone")} />
         </div>
         <div className="flex items-center justify-end gap-2">
+          {/* Where there's no room for it, it's above the chat. */}
+          {!preview && <EditsLeft plan={plan} used={used} siteId={siteId} className="mr-2 max-[75rem]:hidden" />}
           {!preview && (
             <IconButton icon="undo" label="Undo" off={!canUndo || locked} onClick={goBack}>
               <span className="max-desk:hidden">Undo</span>
@@ -394,6 +418,7 @@ export function Editor({
           <aside aria-label="Chat" className={`${panelClasses(sheet === "chat")} desk:w-80 desk:border-r desk:border-line`}>
             <div className="flex min-h-14 items-center justify-between border-b border-line py-2 pr-2 pl-4">
               <h2 className="text-sm font-medium">Chat</h2>
+              <EditsLeft plan={plan} used={used} siteId={siteId} className="ml-auto pr-2 min-[75rem]:hidden" />
               <IconButton ref={closeChat} icon="close" label="Close" onClick={() => setSheet(null)} className="desk:hidden" />
             </div>
             <ChatPanel
@@ -532,6 +557,7 @@ export function Editor({
           The edits you made here since the last save will be lost.
         </Confirm>
       )}
+      {limit && <Paywall reason="ai_edits" plan={limit} back={siteId} onClose={() => setLimit(null)} />}
       {publishing.dialogs}
       <Toast message={message} onUndo={goBack} onClose={() => setMessage(null)} />
     </div>

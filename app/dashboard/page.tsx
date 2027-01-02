@@ -7,6 +7,7 @@ import { TemplateCards } from "@/components/template-cards";
 import { TemplateChoice } from "@/components/template-choice";
 import { reportServerError } from "@/lib/analytics/server";
 import { getViews } from "@/lib/analytics/stats";
+import { planOf, STATS_DAYS } from "@/lib/billing/plan";
 import { deleteOldImages } from "@/lib/site/image-store";
 import { listSites } from "@/lib/site/store";
 import { DashboardFrame, grid } from "./frame";
@@ -17,7 +18,7 @@ import { SiteCard } from "./site-card";
 export const metadata: Metadata = { title: "Your sites" };
 
 export default async function DashboardPage() {
-  const { userId } = await auth.protect();
+  const { userId, has } = await auth.protect();
   // Prisma makes a random id for each query, which Next refuses while it prefetches the page.
   await io();
   const sites = await listSites(userId);
@@ -25,7 +26,8 @@ export default async function DashboardPage() {
   // Images that couldn't be deleted together with their site get another try here.
   after(() => deleteOldImages(userId).catch((error) => reportServerError(error, userId)));
   // Not waited for, so that the sites show right away.
-  const views = getViews(sites.filter(({ slug }) => slug !== null).map(({ id }) => id));
+  const plan = planOf(has);
+  const views = getViews(sites.filter(({ slug }) => slug !== null).map(({ id }) => id), STATS_DAYS[plan]);
 
   if (sites.length === 0) {
     return (
@@ -50,7 +52,7 @@ export default async function DashboardPage() {
         <KeepFresh sites={sites.map(({ id, revision }) => ({ id, revision }))} />
         <ul className={grid}>
           {sites.map((site) => (
-            <SiteCard key={site.id} site={site} now={now} views={views} />
+            <SiteCard key={site.id} site={site} now={now} plan={plan} views={views} />
           ))}
         </ul>
         <Designs />

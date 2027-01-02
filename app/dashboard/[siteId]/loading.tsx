@@ -2,7 +2,7 @@ import { DashboardFrame } from "../frame";
 
 export default function Loading() {
   return (
-    <DashboardFrame title="Site settings" isSite>
+    <DashboardFrame title="Site settings" hasBack>
       <p role="status" className="mt-2 text-soft">
         Loading…
       </p>

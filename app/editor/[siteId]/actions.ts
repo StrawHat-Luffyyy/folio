@@ -3,6 +3,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { updateTag } from "next/cache";
 import { trackServer } from "@/lib/analytics/server";
+import { planTag } from "@/lib/billing/owner";
 import type { Save, SaveResult } from "@/lib/site/autosave";
 import { addressTag, siteTag } from "@/lib/site/live";
 import { slugProblem, slugProblems } from "@/lib/site/slug";
@@ -34,6 +35,8 @@ export async function publish(siteId: string, revision: number, slug?: string): 
   // Also when it was live already. The last try could have stopped right before this.
   updateTag(siteTag(siteId));
   updateTag(addressTag(result.slug));
+  // After a change of plan, publishing is a way to see it right away.
+  updateTag(planTag(userId));
   if (result.isNew) trackServer(userId, "site_published", { site_id: siteId, first_publish: result.isFirst });
   return result;
 }

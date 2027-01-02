@@ -1,5 +1,6 @@
 import "server-only";
-import { or } from "@prisma/orm-postgres/orm-client";
+import { and, or } from "@prisma/orm-postgres/orm-client";
+import { monthOf } from "@/lib/billing/plan";
 import { database } from "@/lib/db";
 import { MAX_UNDO, type Save, type SaveResult } from "./autosave";
 import { isFinished, readBuild, type Build } from "./build";
@@ -172,15 +173,15 @@ export async function getDetails(userId: string, siteId: string): Promise<SiteDe
   return { ...details, info: read(draft).info };
 }
 
-/** What an address shows to anyone who opens it, or null if nothing is live there. */
-export async function getPublished(slug: string): Promise<{ id: string; site: Site; revision: number } | null> {
+/** What an address shows to anyone who opens it, or null if nothing is live there. The owner is for our server only. */
+export async function getPublished(slug: string): Promise<{ id: string; ownerId: string; site: Site; revision: number } | null> {
   if (slugProblem(slug)) return null;
   const row = await database()
-    .orm.public.Site.select("id", "published", "publishedRevision")
+    .orm.public.Site.select("id", "userId", "published", "publishedRevision")
     .where({ slug })
     .first();
   if (!row || row.published === null || row.publishedRevision === null) return null;
-  return { id: row.id, site: read(row.published), revision: row.publishedRevision };
+  return { id: row.id, ownerId: row.userId, site: read(row.published), revision: row.publishedRevision };
 }
 
 /** Whether this site could have that address. Another one can still be faster. */
@@ -392,32 +393,58 @@ export async function isBuilding(userId: string, siteId: string): Promise<boolea
   return running !== null;
 }
 
+type Usage = Transaction["orm"]["public"]["AiUsage"];
+
+/** How many AI edits this user has used this month. One that is still running counts, one that failed doesn't. */
+export const usedEdits = (userId: string): Promise<number> => countEdits(database().orm.public.AiUsage, userId, new Date());
+
+async function countEdits(usage: Usage, userId: string, now: Date): Promise<number> {
+  const counted = await usage
+    .select("id")
+    .where({ userId, month: monthOf(now) })
+    .where(({ status, updatedAt }) =>
+      or(status.eq("completed"), and(status.eq("reserved"), updatedAt.gte(isStale()))),
+    )
+    .all();
+  return counted.length;
+}
+
 /**
- * Reserves an AI request before a model is called. One that failed can be taken up again. False if
- * it is already running or done, so that two tabs can't do the same work twice.
+ * Reserves an AI request before a model is called, if the user has one left of their `limit` this
+ * month. One that failed can be taken up again. It is "busy" when it is already running or done, so
+ * that two tabs can't do the same work twice.
  */
-export async function reserveRequest({ id, userId, siteId, kind }: AiRequest): Promise<boolean> {
-  const now = new Date();
-  const { AiUsage } = database().orm.public;
-  const mine = { id, userId, siteId, kind };
-  const again = { status: "reserved", updatedAt: now };
-  if (await AiUsage.where({ ...mine, status: "failed" }).updateAndCount(again)) return true;
-  if (
-    await AiUsage.where({ ...mine, status: "reserved" })
-      .where((request) => request.updatedAt.lt(isStale()))
-      .updateAndCount(again)
-  ) {
-    return true;
-  }
-  if (await AiUsage.select("id").where({ id }).first()) return false;
-  try {
-    await AiUsage.select("id").create({ ...mine, month: now.toISOString().slice(0, 7), status: "reserved" });
-    return true;
-  } catch (error) {
-    // Another tab was a moment earlier.
-    if (await AiUsage.select("id").where({ id }).first()) return false;
-    throw error;
-  }
+export function reserveRequest(
+  { id, userId, siteId, kind }: AiRequest,
+  limit: number,
+): Promise<"reserved" | "busy" | "limit"> {
+  return database().transaction(async (tx) => {
+    // One at a time for each user, until this transaction ends. Otherwise requests at the same moment
+    // would all count the same number and could pass the limit together.
+    await tx.query(
+      tx.raw.sql`SELECT pg_advisory_xact_lock(hashtextextended(${userId}::text, 0))::text AS locked`
+        .returnsRow({ locked: "pg/text@1" })
+        .build(),
+    );
+    const now = new Date();
+    const { AiUsage } = tx.orm.public;
+    const last = await AiUsage.select("userId", "siteId", "kind", "status", "updatedAt").where({ id }).first();
+    if (last) {
+      const isMine = last.userId === userId && last.siteId === siteId && last.kind === kind;
+      const isOpen = last.status === "failed" || (last.status === "reserved" && last.updatedAt < isStale());
+      if (!isMine || !isOpen) return "busy";
+    }
+    if ((await countEdits(AiUsage, userId, now)) >= limit) return "limit";
+
+    const reservation = { month: monthOf(now), status: "reserved", updatedAt: now };
+    if (!last) {
+      await AiUsage.select("id").create({ id, userId, siteId, kind, ...reservation });
+      return "reserved";
+    }
+    // The last try can still have finished since it was read.
+    const count = await AiUsage.where({ id, status: last.status, updatedAt: last.updatedAt }).updateAndCount(reservation);
+    return count > 0 ? "reserved" : "busy";
+  });
 }
 
 /** Says how a reserved request ended. */

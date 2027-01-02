@@ -15,6 +15,8 @@ export type Live = {
   url: string;
   /** The full address of the image that goes with a shared link. */
   card: string;
+  /** Where its badge links to. Without one, it has no badge. */
+  badge?: string;
 };
 
 /**
@@ -23,7 +25,7 @@ export type Live = {
  */
 export async function renderPage(site: Site, live?: Live): Promise<string> {
   const sections = join(site.sections, withoutHidden);
-  return shell(site, sections, await compileStyles(site.theme, sections), live);
+  return shell(site, sections, (await compileStyles(site.theme, sections)) + (live?.badge ? badgeStyles : ""), live);
 }
 
 /**
@@ -45,6 +47,16 @@ const canvasStyles = `
   body { touch-action: manipulation; }
   [data-editing] [data-id] { cursor: pointer; }
   [data-editing] [contenteditable] { cursor: text; white-space: pre-wrap; outline: none; }`;
+
+/**
+ * Outside the theme's layers, so nothing the page brings along can restyle it. The page's own content stays below
+ * the badge, and its margins can't pull the badge away.
+ */
+const badgeStyles = `
+  main { display: flow-root; isolation: isolate; }
+  .folio-badge { position: relative; z-index: 1; background: var(--color-page); display: flex; justify-content: center; padding: 1.5rem 1.25rem; font: 500 0.8125rem/1.25rem var(--font-body); }
+  .folio-badge a { padding: 0.6875rem 1.125rem; border: 1px solid color-mix(in srgb, var(--color-ink) 24%, transparent); border-radius: 99rem; color: var(--color-ink); text-decoration: none; }
+  .folio-badge a:hover { border-color: var(--color-ink); }`;
 
 const join = (sections: Section[], prepare = (html: string) => html) =>
   sections
@@ -79,6 +91,7 @@ ${fontFiles(site.theme)
 <main>
 ${sections}
 </main>
+${live?.badge ? `<footer class="folio-badge"><a href="${escape(live.badge)}">Made with Folio</a></footer>` : ""}
 ${script ? `<script>${script}</script>` : ""}
 </body>
 </html>`;

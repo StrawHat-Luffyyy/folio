@@ -1,5 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { beforeEach, expect, test, vi } from "vitest";
+import { ownerPlan, planTag } from "@/lib/billing/owner";
 import { samplePortfolio } from "@/lib/site/sample";
 import { createSite, publishSite, savePageInfo, unpublishSite } from "@/lib/site/store";
 import { GET } from "./[slug]/route";
@@ -8,6 +9,7 @@ import { GET as getCard } from "./[slug]/card.png/route";
 /* What visitors get. Keeping pages is up to Next.js, so here each one is made again. */
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/billing/owner", () => ({ ownerPlan: vi.fn(async () => "free"), planTag: (id: string) => `plan:${id}` }));
 const tags = vi.hoisted(() => [] as string[]);
 vi.mock("next/cache", () => ({ cacheTag: (tag: string) => void tags.push(tag), cacheLife: () => {} }));
 
@@ -39,7 +41,7 @@ test("only what was published, and only while it is", async () => {
   expect(page).toContain(`content="https://folio.test/s/${slug}/card.png?v=0"`);
   expect(page.match(/<script/g)).toHaveLength(1);
   expect(page).not.toMatch(/clerk|posthog/i);
-  expect(tags).toEqual(expect.arrayContaining([`address:${slug}`, `site:${siteId}`]));
+  expect(tags).toEqual(expect.arrayContaining([`address:${slug}`, `site:${siteId}`, planTag(maya)]));
 
   await unpublishSite(maya, siteId);
   const gone = await open(slug);
@@ -59,4 +61,24 @@ test("the share image is a PNG", async () => {
   const response = await card(slug);
   expect(response.headers.get("Content-Type")).toBe("image/png");
   expect([...new Uint8Array(await response.arrayBuffer()).slice(1, 4)]).toEqual([80, 78, 71]);
+});
+
+test.each([["free", 1], ["pro", 0], [null, 0]] as const)("the badge, when Clerk says %s", async (plan, badges) => {
+  vi.mocked(ownerPlan).mockResolvedValueOnce(plan);
+  await publishSite(maya, siteId, 0, slug);
+  const response = await open(slug);
+  expect(response.status).toBe(200);
+  const page = await response.text();
+  expect(page).toContain(samplePortfolio.info.title);
+  expect(page.match(/Made with Folio/g) ?? []).toHaveLength(badges);
+  expect(page.includes(".folio-badge")).toBe(badges === 1);
+  if (badges) {
+    expect(page).toContain('<a href="https://folio.test/?utm_source=badge">');
+    // Without these, a section could cover the badge or pull it off the page.
+    expect(page).toContain("main { display: flow-root; isolation: isolate; }");
+    expect(page).toMatch(/\.folio-badge \{ position: relative; z-index: 1; background:/);
+    // The policy only allows this exact style, so the badge's CSS has to be in it.
+    const css = page.match(/<style>([^]*?)<\/style>/)![1];
+    expect(page).toContain(`sha256-${createHash("sha256").update(css).digest("base64")}`);
+  }
 });

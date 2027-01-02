@@ -1,5 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
 import { runBuild } from "@/lib/ai/build";
+import { planOf } from "@/lib/billing/plan";
 import type { BuildEvent } from "@/lib/site/build";
 import { getSite } from "@/lib/site/store";
 
@@ -8,7 +9,7 @@ export const maxDuration = 300;
 
 /** Builds the user's own site from its saved prompt and streams each step as a line of JSON. */
 export async function POST(request: Request, { params }: RouteContext<"/editor/[siteId]/build">) {
-  const { userId } = await auth();
+  const { userId, has } = await auth();
   if (!userId) return new Response("Signed out", { status: 401 });
   const { siteId } = await params;
   const saved = await getSite(userId, siteId);
@@ -20,7 +21,7 @@ export async function POST(request: Request, { params }: RouteContext<"/editor/[
   const { signal } = stop;
   if (request.signal.aborted) stop.abort();
   else request.signal.addEventListener("abort", () => stop.abort(), { once: true });
-  const events = runBuild({ userId, siteId, saved: { ...saved, build: saved.build }, signal });
+  const events = runBuild({ userId, siteId, plan: planOf(has), saved: { ...saved, build: saved.build }, signal });
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {

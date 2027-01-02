@@ -44,7 +44,7 @@ async function run(siteId: string, ...answers: Answer[]): Promise<BuildEvent[]> 
   const saved = await load(siteId);
   const events: BuildEvent[] = [];
   const build = saved.build as Build;
-  for await (const event of runBuild({ userId: maya, siteId, saved: { ...saved, build }, signal: new AbortController().signal })) events.push(event);
+  for await (const event of runBuild({ userId: maya, siteId, plan: "free", saved: { ...saved, build }, signal: new AbortController().signal })) events.push(event);
   return events;
 }
 const start = (template: TemplateId, words = prompt) => createBuild(maya, words, undefined, template);

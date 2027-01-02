@@ -2,9 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Paywall } from "@/components/billing/paywall";
 import { Button, ButtonLink } from "@/components/button";
 import { PromptCard, useSavedStart } from "@/components/saved-prompt";
 import { reportError } from "@/lib/analytics/client";
+import { noneLeft, type Plan } from "@/lib/billing/plan";
 import { clearSavedStart } from "@/lib/saved-prompt";
 import { startSite } from "./actions";
 
@@ -14,6 +16,8 @@ export function NewSite() {
   const { prompt = "", template = null } = start ?? {};
   const router = useRouter();
   const [problem, setProblem] = useState("");
+  /** The plan that has no AI edits left, while the paywall says so. */
+  const [limit, setLimit] = useState<Plan | null>(null);
   const [tries, setTries] = useState(0);
   const [isLeaving, setLeaving] = useState(false);
   /** The same for each try of one start, so that trying again can't make a second site. */
@@ -34,6 +38,10 @@ export function NewSite() {
       try {
         const started = await startSite(prompt, last.current.id, template);
         if ("problem" in started) return setProblem(started.problem);
+        if ("limit" in started) {
+          setLimit(started.limit);
+          return setProblem(`${noneLeft(started.limit, new Date())} Your prompt is still here.`);
+        }
         setLeaving(true);
         clearSavedStart({ prompt, template });
         router.replace(`/editor/${started.siteId}`);
@@ -73,8 +81,12 @@ export function NewSite() {
           <ButtonLink href="/" variant="secondary">
             Start with something else
           </ButtonLink>
+          <ButtonLink href="/dashboard" variant="secondary">
+            Your sites
+          </ButtonLink>
         </div>
       )}
+      {limit && <Paywall reason="ai_edits" plan={limit} back="new" onClose={() => setLimit(null)} />}
     </>
   );
 }

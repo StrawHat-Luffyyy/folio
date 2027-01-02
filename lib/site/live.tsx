@@ -1,6 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { ImageResponse } from "next/og";
+import { ownerPlan, planTag } from "@/lib/billing/owner";
 import { siteUrl } from "./address";
 import { createSite } from "./change";
 import { renderPage } from "./render";
@@ -32,14 +33,45 @@ async function look(slug: string) {
   return live;
 }
 
-/** The page at an address, or null if nothing is live there. */
+/**
+ * The page at an address, or null if nothing is live there. It is kept once with the badge and once
+ * without, so that the plan can be asked again without making the page again.
+ */
 export async function livePage(slug: string): Promise<string | null> {
+  const ownerId = await ownerOf(slug);
+  return ownerId && pageAt(slug, await hasBadge(ownerId));
+}
+
+async function ownerOf(slug: string): Promise<string | null> {
+  "use cache";
+  return (await look(slug))?.ownerId ?? null;
+}
+
+/**
+ * Nothing tells us when a subscription ends, so Clerk is asked about once an hour. If it doesn't answer,
+ * a page that may be paid for shows no badge, and we ask again soon.
+ */
+async function hasBadge(ownerId: string): Promise<boolean> {
+  "use cache";
+  cacheTag(planTag(ownerId));
+  const plan = await ownerPlan(ownerId);
+  if (plan) cacheLife("hours");
+  else cacheLife("minutes");
+  return plan === "free";
+}
+
+async function pageAt(slug: string, withBadge: boolean): Promise<string | null> {
   "use cache";
   const live = await look(slug);
   if (!live) return null;
   const url = siteUrl(slug);
   // Other sites keep this image for a long time, so each version needs an address of its own.
-  return renderPage(live.site, { siteId: live.id, url, card: `${url}/card.png?v=${live.revision}` });
+  return renderPage(live.site, {
+    siteId: live.id,
+    url,
+    card: `${url}/card.png?v=${live.revision}`,
+    badge: withBadge ? `${appUrl}/?utm_source=badge` : undefined,
+  });
 }
 
 /** The image that goes with a shared link, as a PNG. */

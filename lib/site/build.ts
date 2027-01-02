@@ -108,7 +108,10 @@ export const buildEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("sketch"), sketch }),
   /** One more step is saved. */
   page.extend({ type: z.literal("saved") }),
-  z.object({ type: z.literal("done") }),
+  /** `used` is how many AI edits that makes this month. */
+  z.object({ type: z.literal("done"), used: z.number().int() }),
+  /** There are no AI edits left on that plan, and no model was asked. */
+  z.object({ type: z.literal("limit"), plan: z.enum(["free", "pro"]), used: z.number().int() }),
   /** `isBehind` if another build of this site is still saving. */
   z.object({ type: z.literal("failed"), message: z.string(), isBehind: z.boolean().optional() }),
 ]);

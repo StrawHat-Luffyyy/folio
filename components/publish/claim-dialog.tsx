@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/button";
 import { Dialog } from "@/components/dialog";
+import type { Plan } from "@/lib/billing/plan";
 import { suggestSlug } from "@/lib/site/slug";
 import { SlugField, useSlugCheck } from "./slug-field";
 
@@ -8,6 +9,7 @@ import { SlugField, useSlugCheck } from "./slug-field";
 export function ClaimDialog({
   siteId,
   title,
+  plan,
   isPublishing,
   refusal,
   onPublish,
@@ -15,6 +17,7 @@ export function ClaimDialog({
 }: {
   siteId: string;
   title: string;
+  plan: Plan;
   isPublishing: boolean;
   /** Why the server wouldn't take a name. */
   refusal: { slug: string; reason: string } | null;
@@ -53,6 +56,11 @@ export function ClaimDialog({
         <Button type="submit" disabled={isOff} className="mt-4 w-full disabled:opacity-40">
           {isPublishing ? "Publishing…" : "Publish my site"}
         </Button>
+        {plan === "free" && (
+          <p className="mt-3 text-center text-sm text-pretty text-muted">
+            On the Free plan, your page ends with a small “Made with Folio” link.
+          </p>
+        )}
       </form>
     </Dialog>
   );

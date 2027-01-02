@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { reportError, track } from "@/lib/analytics/client";
+import { noneLeft, type Plan } from "@/lib/billing/plan";
 import { editAnswer, putHtml, targetHtml, targetLabel, type Target } from "@/lib/site/ask";
 import type { Autosave } from "@/lib/site/autosave";
 import type { Change } from "@/lib/site/change";
@@ -11,11 +12,15 @@ import type { EditKind } from "./use-site";
 /** Asks the AI to change the selected part of the page, and applies what it answers as one edit. */
 export function useChat(
   siteId: string,
-  { autosave, apply, onStyles }: {
+  { autosave, apply, onStyles, onUsed, onLimit }: {
     autosave: Autosave;
     apply: (kind: EditKind, change: (site: Site) => Change, by: "ai" | "undo") => Site | null;
     /** CSS for the classes the AI used, needed before they are shown. */
     onStyles: (css: string) => void;
+    /** How many AI edits are used this month. */
+    onUsed: (used: number) => void;
+    /** There were none left for it. What was asked stays in the chat, to try again. */
+    onLimit: (plan: Plan) => void;
   },
 ) {
   const log = useChatLog(siteId);
@@ -48,9 +53,14 @@ export function useChat(
       if (response.status === 401) return end("problem", "You’re logged out. Log in again, then try again.");
       if (!response.ok) return end("problem", "That didn’t work. Try again in a moment.");
       const answer = editAnswer.parse(await response.json());
+      if (answer.status === "changed" || answer.status === "limit") onUsed(answer.used);
       if (stop.signal.aborted) return end("problem", "This stopped when you left the editor.");
       if (answer.status === "note") return end("note", answer.note);
       if (answer.status === "problem") return end("problem", answer.problem);
+      if (answer.status === "limit") {
+        onLimit(answer.plan);
+        return end("problem", noneLeft(answer.plan, new Date()));
+      }
 
       finishTyping();
       const { before, html, changes, model } = answer;

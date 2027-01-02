@@ -1,8 +1,9 @@
 import "server-only";
 import { reportServerError, sendServer, tracesSent } from "@/lib/analytics/server";
+import { AI_EDITS, type Plan } from "@/lib/billing/plan";
 import { isFinished, type Build, type BuildEvent } from "@/lib/site/build";
 import { canvasCss } from "@/lib/site/render";
-import { finishRequest, getSite, reserveRequest, saveBuild, type SavedSite } from "@/lib/site/store";
+import { finishRequest, getSite, reserveRequest, saveBuild, usedEdits, type SavedSite } from "@/lib/site/store";
 import { SiteError, type Site } from "@/lib/site/types";
 import { applyBrief, askForBrief } from "./brief";
 import { applyPlan, askForPlan, fillSection } from "./fill";
@@ -20,11 +21,14 @@ const LIMIT = 250_000;
 export async function* runBuild({
   userId,
   siteId,
+  plan,
   saved,
   signal,
 }: {
   userId: string;
   siteId: string;
+  /** The user's plan, for how many AI edits they have. */
+  plan: Plan;
   /** The user's own site, from `getSite`. */
   saved: SavedSite & { build: Build };
   signal: AbortSignal;
@@ -41,14 +45,19 @@ export async function* runBuild({
     type: "resumed", build, site, revision, past, css: await canvasCss(site, past),
   });
   const { requestId } = build;
-  const isReserved =
-    !isFinished(build) && (await reserveRequest({ id: requestId, userId, siteId, kind: "build" }));
-  if (!isReserved) {
+  const reservation = isFinished(build)
+    ? "busy"
+    : await reserveRequest({ id: requestId, userId, siteId, kind: "build" }, AI_EDITS[plan]);
+  if (reservation === "limit") {
+    yield { type: "limit", plan, used: await usedEdits(userId) };
+    return;
+  }
+  if (reservation === "busy") {
     // The last try may have finished the page just now.
     if (!isFinished(build)) await reload();
     if (isFinished(build)) {
       yield await resumed();
-      yield { type: "done" };
+      yield { type: "done", used: await usedEdits(userId) };
     } else {
       yield {
         type: "failed",
@@ -124,7 +133,7 @@ export async function* runBuild({
       used_fallback: build.usedFallback ?? false,
       duration_ms: build.activeMs,
     });
-    yield { type: "done" };
+    yield { type: "done", used: await usedEdits(userId) };
   } catch (error) {
     if (signal.aborted) return;
     const isExpected = error instanceof AiError || error instanceof SiteError;

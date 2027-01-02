@@ -6,13 +6,14 @@ import { editState, putHtml, targetHtml, type EditAnswer, type Target } from "@/
 import { createAutosave, type Autosave } from "@/lib/site/autosave";
 import { createSite as newSite, setTheme } from "@/lib/site/change";
 import { setContent } from "@/lib/site/edit";
-import { createSite, getSite, saveSite } from "@/lib/site/store";
+import { createSite, finishRequest, getSite, reserveRequest, saveSite, usedEdits } from "@/lib/site/store";
 import type { Site } from "@/lib/site/types";
 import { ai, refusal, type Answer } from "@/test/ai";
 import { POST } from "./route";
 
 let signedIn: string | null = null;
-vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: signedIn }) }));
+let isPro = false;
+vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: signedIn, has: () => isPro }) }));
 vi.mock("@/lib/ai/models", async () => (await import("@/test/ai")).models);
 vi.mock("posthog-node", async () => (await import("@/test/ai")).posthog);
 
@@ -34,6 +35,7 @@ let siteId: string;
 beforeEach(async () => {
   ai.reset();
   rests.clear();
+  isPro = false;
   maya = signedIn = `user_${randomUUID()}`;
   siteId = await createSite(maya, page);
 });
@@ -252,5 +254,88 @@ describe("who can ask", () => {
   ])("%s is refused", async (_what, body) => {
     expect((await post(body)).status).toBe(400);
     expect(ai.calls).toHaveLength(0);
+  });
+});
+
+describe("the limit", () => {
+  const shorter = reply("<h1>Maya</h1>");
+  /** AI edits this user finished this month. One at a time, because the test database is one session. */
+  async function use(count: number) {
+    for (let i = 0; i < count; i++) {
+      const id = randomUUID();
+      await reserveRequest({ id, userId: maya, siteId, kind: "edit" }, 1000);
+      await finishRequest(maya, id, "completed");
+    }
+  }
+
+  test("the tenth edit works and the eleventh asks no model", async () => {
+    await use(9);
+    expect(await ask(heading, shorter)).toMatchObject({ status: "changed", used: 10 });
+    expect(ai.calls).toHaveLength(1);
+    expect(await ask(heading)).toEqual({ status: "limit", plan: "free", used: 10 });
+    expect(ai.calls).toHaveLength(1);
+    expect(await usage()).toHaveLength(10);
+  });
+
+  // The test database can't run two transactions at once, so this looks at the lock that keeps them apart.
+  test("edits at the same moment can't pass it together: one waits for the other", async () => {
+    await use(9);
+    const db = database();
+    const transaction = db.transaction.bind(db) as (run: (tx: object) => Promise<unknown>) => Promise<unknown>;
+    const steps: PropertyKey[] = [];
+    let locks: unknown;
+    const spy = vi.spyOn(db, "transaction").mockImplementation(((run: (tx: object) => Promise<unknown>) =>
+      transaction(async (tx) => {
+        const watched = new Proxy(tx, {
+          get(target, name) {
+            steps.push(name);
+            return Reflect.get(target, name, target);
+          },
+        });
+        const result = await run(watched);
+        const real = tx as Parameters<Parameters<typeof db.transaction>[0]>[0];
+        // Still held after everything is done, and under this user's own number.
+        locks = await real.query(
+          real.raw.sql`SELECT count(*)::int4 AS held FROM pg_locks WHERE locktype = 'advisory' AND granted
+            AND (classid::bigint << 32 | objid::bigint) = hashtextextended(${maya}::text, 0)`
+            .returnsRow({ held: "pg/int4@1" })
+            .build(),
+        );
+        return result;
+      })) as never);
+    try {
+      expect(await reserveRequest({ id: randomUUID(), userId: maya, siteId, kind: "edit" }, 10)).toBe("reserved");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(locks).toEqual([{ held: 1 }]);
+    // Taken before anything is read.
+    expect(steps.indexOf("query")).toBeGreaterThan(-1);
+    expect(steps.indexOf("query")).toBeLessThan(steps.indexOf("orm"));
+  });
+
+  test("an edit that didn't work is given back", async () => {
+    await use(9);
+    expect(await ask(heading, refusal(400), refusal(400))).toMatchObject({ status: "problem" });
+    expect(await usedEdits(maya)).toBe(9);
+  });
+
+  test("last month's don't count, nor does one that died, nor someone else's", async () => {
+    await use(10);
+    await database().orm.public.AiUsage.where({ userId: maya }).updateAndCount({ month: "2020-01" });
+    await reserveRequest({ id: randomUUID(), userId: maya, siteId, kind: "edit" }, 10);
+    expect(await usedEdits(maya)).toBe(1);
+    const updatedAt = new Date(Date.now() - 7 * 60_000);
+    await database().orm.public.AiUsage.where({ userId: maya, status: "reserved" }).updateAndCount({ updatedAt });
+    expect(await usedEdits(maya)).toBe(0);
+    await use(10);
+    expect(await usedEdits(`user_${randomUUID()}`)).toBe(0);
+  });
+
+  test("Pro has 200", async () => {
+    isPro = true;
+    await use(199);
+    expect(await ask(heading, shorter)).toMatchObject({ status: "changed", used: 200 });
+    expect(await ask(heading)).toEqual({ status: "limit", plan: "pro", used: 200 });
   });
 });
