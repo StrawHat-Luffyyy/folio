@@ -275,6 +275,13 @@ test("a request waits for its own traces and not for those of others", async () 
   await slow;
 });
 
+test.each([["unusable answers", "not json"], ["timeouts", "hang"]])("being overloaded doesn't count towards the limit on %s", async (_what, problem) => {
+  ai.answer(refusal(503), refusal(503), problem, '{"title": "Maya"}');
+  const schema = z.object({ title: z.string() });
+  const call = { job, name: "build_brief", tier: "strong", instructions: "", prompt: "x", schema, timeoutMs: 1000 } as const;
+  expect(await outcome(generate(call).then(({ output }) => ({ output: output.title })))).toBe("Maya");
+});
+
 test("without a key no model is called", async () => {
   ai.setReady(false);
   expect(await outcome(ask())).toBe("not-set-up");

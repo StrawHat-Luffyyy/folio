@@ -100,7 +100,6 @@ export async function generate<T>(call: Call<T>): Promise<Answer<T | string>> {
     if (!next) throw new AiError(overall(models, failed));
     await wait(next.at - Date.now(), call.job.signal);
     const { chosen, hasOther } = next;
-    const tries = (failed.get(chosen)?.tries ?? 0) + 1;
     try {
       const answer = await attempt(call, chosen, { number, hasOther });
       // A limit that another call ran into meanwhile still stands.
@@ -125,8 +124,10 @@ export async function generate<T>(call: Call<T>): Promise<Answer<T | string>> {
         }
       }
       // A second timeout has taken enough of everyone's time, and after three useless answers a fourth won't help.
-      const isOver = retryIn === null || tries >= (reason.reason === "timeout" ? 2 : reason.reason === "unusable" ? 3 : Infinity);
-      failed.set(chosen, { reason: reason.reason, again: isOver ? Infinity : now + retryIn * 2 ** (tries - 1), tries });
+      const all = [...(failed.get(chosen)?.all ?? []), reason.reason];
+      const same = all.filter((other) => other === reason.reason).length;
+      const isOver = retryIn === null || same >= (reason.reason === "timeout" ? 2 : reason.reason === "unusable" ? 3 : Infinity);
+      failed.set(chosen, { reason: reason.reason, again: isOver ? Infinity : now + retryIn * 2 ** (all.length - 1), all });
     }
   }
 }
@@ -153,8 +154,8 @@ function restOf(chosen: ChosenModel) {
   return current.find((rest) => rest?.isFirm) ?? current[0];
 }
 
-/** What went wrong in one call, and from when each model may be asked again. */
-type Failures = Map<ChosenModel, { reason: AiFailure; again: number; tries: number }>;
+/** What went wrong in one call, last and in `all` tries, and from when each model may be asked again. */
+type Failures = Map<ChosenModel, { reason: AiFailure; again: number; all: AiFailure[] }>;
 
 /** The model to ask next and when, or null if none could answer soon. */
 function pick(models: ChosenModel[], failed: Failures): { chosen: ChosenModel; at: number; hasOther: boolean } | null {

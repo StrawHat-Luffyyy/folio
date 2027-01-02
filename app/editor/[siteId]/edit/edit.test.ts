@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { rests } from "@/lib/ai/generate";
+import { generate, rests } from "@/lib/ai/generate";
 import { database } from "@/lib/db";
 import { editState, putHtml, targetHtml, type EditAnswer, type Target } from "@/lib/site/ask";
 import { createAutosave, type Autosave } from "@/lib/site/autosave";
@@ -54,6 +54,27 @@ function changed(answer: EditAnswer) {
 }
 const load = async () => (await getSite(maya, siteId))!;
 const usage = () => database().orm.public.AiUsage.select("status", "kind").where({ userId: maya }).all();
+
+test("the answer waits for its own traces, and not for another request's", async () => {
+  const hold = () => {
+    let arrive = () => {};
+    ai.holdTraces(new Promise<void>((resolve) => (arrive = resolve)));
+    return () => arrive();
+  };
+  const arriveOther = hold();
+  ai.answer("x");
+  const other = { userId: maya, siteId, requestId: randomUUID() };
+  await generate({ job: other, name: "edit", tier: "fast", instructions: "", prompt: "x" });
+  const arrive = hold();
+  let hasAnswered = false;
+  const answer = ask(heading, reply("<h1>Maya</h1>")).finally(() => (hasAnswered = true));
+  await vi.waitFor(async () => expect(await usage()).toMatchObject([{ status: "completed" }]));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(hasAnswered).toBe(false);
+  arrive();
+  expect(await answer).toMatchObject({ status: "changed" });
+  arriveOther();
+});
 
 describe("one element", () => {
   test("changes only that element and keeps its id", async () => {
