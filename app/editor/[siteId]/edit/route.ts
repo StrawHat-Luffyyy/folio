@@ -38,7 +38,7 @@ export async function POST(request: Request, { params }: RouteContext<"/editor/[
   const requestId = randomUUID();
   const plan = planOf(has);
   const reservation = await reserveRequest({ id: requestId, userId, siteId, kind: "edit" }, AI_EDITS[plan]);
-  if (reservation === "limit") return answer({ status: "limit", plan });
+  if (reservation === "limit") return answer({ status: "limit", plan, used: await usedEdits(userId) });
   let outcome: "completed" | "failed" = "failed";
   try {
     const { site, past, build } = saved;

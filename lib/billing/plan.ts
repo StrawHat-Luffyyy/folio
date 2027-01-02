@@ -42,6 +42,9 @@ export const PRO_INCLUDES = [
   "Remove the “Made with Folio” badge",
 ];
 
-/** Where someone goes back to after paying: a site's id, or `new` for a site that couldn't be started. */
+/**
+ * Where someone goes back to after paying: a site's id for its editor, `views-` and the id for its page on the
+ * dashboard, or `new` for a site that couldn't be started.
+ */
 export const pricingPath = (from: "paywall" | "settings", back?: string) =>
   `/pricing?from=${from}${back ? `&back=${encodeURIComponent(back)}` : ""}`;

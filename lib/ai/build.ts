@@ -49,7 +49,7 @@ export async function* runBuild({
     ? "busy"
     : await reserveRequest({ id: requestId, userId, siteId, kind: "build" }, AI_EDITS[plan]);
   if (reservation === "limit") {
-    yield { type: "limit", plan };
+    yield { type: "limit", plan, used: await usedEdits(userId) };
     return;
   }
   if (reservation === "busy") {

@@ -92,7 +92,7 @@ Treat this as a real product with paying users, not a demo.
 
 - `lib/billing/plan.ts` is the only file that knows the plan's key and what each plan includes. The signed-in user's plan comes from `has` in Clerk's `auth()`. `owner.ts` beside it asks Clerk's server, for the owner of a published page.
 - Every AI request goes through `reserveRequest` in `lib/site/store.ts` before a model is called. It counts and reserves in one step, and a request that fails is given back.
-- The paywall and the other billing parts are in `components/billing/`. `checkout-watch.tsx` notices Clerk's checkout opening, and `components/identity.tsx` that someone became Pro.
+- The paywall and the other billing parts are in `components/billing/`. `checkout-watch.tsx` notices Clerk's checkout opening, and `components/identity.tsx` that someone's plan changed.
 - `live.tsx` keeps a page with and without the badge, and the owner's plan apart from it for about an hour. Whatever changes a plan has to update `planTag`.
 
 ## Rules (ask before changing these)

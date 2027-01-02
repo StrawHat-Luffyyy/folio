@@ -39,7 +39,7 @@ export function useBuild(
     onSaved: (event: Saved, isFirst: boolean) => void;
     /** It finished or stopped. */
     onEnd: () => void;
-    /** How many AI edits are used this month, with this one. */
+    /** How many AI edits are used this month. */
     onUsed: (used: number) => void;
     /** There were none left for it. */
     onLimit: (plan: Plan) => void;
@@ -66,7 +66,12 @@ export function useBuild(
     if (runs === 0) return;
     const stop = new AbortController();
     const fail = (message: string, isBehind?: boolean) => {
-      setState((now) => now && { ...now, status: "failed", message, isBehind: isBehind || now.isBehind });
+      setState((now) => {
+        if (!now) return now;
+        // The page stays locked from an earlier try, and only reloading it helps.
+        const advice = now.isBehind && !isBehind ? " Reload the page to edit what is saved." : "";
+        return { ...now, status: "failed", message: message + advice, isBehind: isBehind || now.isBehind };
+      });
       end();
     };
     const lose = () => fail(lost, true);
@@ -82,6 +87,7 @@ export function useBuild(
         if (stop.signal.aborted) return;
         if (event.type === "failed") return fail(event.message, event.isBehind);
         if (event.type === "limit") {
+          count(event.used);
           limit(event.plan);
           return fail(noneLeft(event.plan, new Date()));
         }

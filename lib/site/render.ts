@@ -48,9 +48,13 @@ const canvasStyles = `
   [data-editing] [data-id] { cursor: pointer; }
   [data-editing] [contenteditable] { cursor: text; white-space: pre-wrap; outline: none; }`;
 
-/** Outside the theme's layers, so nothing the page brings along can restyle it. */
+/**
+ * Outside the theme's layers, so nothing the page brings along can restyle it. The page's own content stays below
+ * the badge, and its margins can't pull the badge away.
+ */
 const badgeStyles = `
-  .folio-badge { display: flex; justify-content: center; padding: 1.5rem 1.25rem; font: 500 0.8125rem/1.25rem var(--font-body); }
+  main { display: flow-root; isolation: isolate; }
+  .folio-badge { position: relative; z-index: 1; background: var(--color-page); display: flex; justify-content: center; padding: 1.5rem 1.25rem; font: 500 0.8125rem/1.25rem var(--font-body); }
   .folio-badge a { padding: 0.6875rem 1.125rem; border: 1px solid color-mix(in srgb, var(--color-ink) 24%, transparent); border-radius: 99rem; color: var(--color-ink); text-decoration: none; }
   .folio-badge a:hover { border-color: var(--color-ink); }`;
 

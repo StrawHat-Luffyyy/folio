@@ -185,7 +185,9 @@ export function Settings({
 
       {plan === "free" && (
         <Part title="Badge" note="On the Free plan, your page ends with a small “Made with Folio” link.">
-          <Upgrade reason="badge">Remove the badge</Upgrade>
+          <Upgrade reason="badge" back={`views-${siteId}`}>
+            Remove the badge
+          </Upgrade>
         </Part>
       )}
       {isLive && (

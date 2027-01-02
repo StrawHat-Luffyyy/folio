@@ -53,7 +53,10 @@ async function Plans({ searchParams }: Pick<PageProps<"/pricing">, "searchParams
 /** Where people go after paying. Only to one of our own pages, whatever the address says. */
 function after(back: string | string[] | undefined): string {
   if (back === "new") return "/new";
-  return typeof back === "string" && isId(back) ? `/editor/${back}` : "/dashboard";
+  if (typeof back !== "string") return "/dashboard";
+  const site = back.replace(/^views-/, "");
+  if (!isId(site)) return "/dashboard";
+  return site === back ? `/editor/${site}` : `/dashboard/${site}`;
 }
 
 function Waiting() {

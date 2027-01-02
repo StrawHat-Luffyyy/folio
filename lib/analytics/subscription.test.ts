@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { recordSubscription } from "./subscription";
+import { recordPlan } from "./subscription";
 
 const now = vi.hoisted(() => ({
   user: null as { id: string; publicMetadata: Record<string, unknown> } | null,
@@ -29,18 +29,35 @@ beforeEach(() => {
 });
 
 test("sends the new subscription once, with a time that never changes", async () => {
-  await recordSubscription();
-  await recordSubscription();
+  await recordPlan();
+  await recordPlan();
   expect(now.events).toEqual([["user_maya", "subscription_started", { plan: "pro" }, new Date(1000)]]);
   expect(now.tags).toEqual(["plan:user_maya"]);
-  expect(now.user!.publicMetadata).toEqual({ signUpRecorded: true, subscriptionRecorded: true });
+  expect(now.user!.publicMetadata).toEqual({ signUpRecorded: true, subscriptionRecorded: true, planSeen: "pro" });
+});
+
+test("someone who comes back to Pro loses the badge again, without a second event", async () => {
+  await recordPlan();
+  now.since = null;
+  expect(await recordPlan()).toBe("free");
+  now.since = new Date(2000);
+  expect(await recordPlan()).toBe("pro");
+  expect(now.tags).toEqual(["plan:user_maya", "plan:user_maya", "plan:user_maya"]);
+  expect(now.events).toHaveLength(1);
+});
+
+test("a start date that isn't one is sent as now", async () => {
+  now.since = new Date(NaN);
+  expect(await recordPlan()).toBe("pro");
+  const [, , , at] = now.events[0] as [string, string, object, Date];
+  expect(Math.abs(at.getTime() - Date.now())).toBeLessThan(5000);
 });
 
 test("sends nothing when Clerk says they aren't Pro, or nobody is signed in", async () => {
   now.since = null;
-  await recordSubscription();
+  await recordPlan();
   now.user = null;
-  await recordSubscription();
+  await recordPlan();
   expect(now.events).toEqual([]);
   expect(now.tags).toEqual([]);
 });

@@ -4,20 +4,25 @@ import { useAuth, useUser } from "@clerk/nextjs";
 import { useEffect } from "react";
 import { forgetVisitor, identifyVisitor, reportError } from "@/lib/analytics/client";
 import { recordSignUp } from "@/lib/analytics/sign-up";
-import { recordSubscription } from "@/lib/analytics/subscription";
-import { planOf } from "@/lib/billing/plan";
+import { recordPlan } from "@/lib/analytics/subscription";
+import { planOf, type Plan } from "@/lib/billing/plan";
 
 // Outside the component, so a remount can't record the same thing twice.
 let recordedFor: string | null = null;
-let recordedProFor: string | null = null;
+/** The plan the server handled last in this tab. Clerk's copy of the user here can be older. */
+let handled: { userId: string; plan: Plan } | null = null;
 
-/** Keeps PostHog's idea of who is visiting in step with Clerk's, and notices when they become Pro. */
+/** When to tell the server about a new plan, in ms. Clerk may need a moment, and a connection can drop. */
+const TRIES = [0, 5_000, 30_000];
+
+/** Keeps PostHog's idea of who is visiting in step with Clerk's, and notices when their plan changes. */
 export function Identity() {
   const { isLoaded, user } = useUser();
   const { has } = useAuth();
   const userId = user?.id;
   const isNew = user && !user.publicMetadata.signUpRecorded;
-  const isNewPro = user && !user.publicMetadata.subscriptionRecorded && has && planOf(has) === "pro";
+  const plan = userId && has ? planOf(has) : null;
+  const planSeen = user?.publicMetadata.planSeen === "pro" ? "pro" : "free";
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -32,10 +37,28 @@ export function Identity() {
   }, [userId, isNew]);
 
   useEffect(() => {
-    if (!userId || !isNewPro || recordedProFor === userId) return;
-    recordedProFor = userId;
-    recordSubscription().catch(reportError);
-  }, [userId, isNewPro]);
+    if (!userId || !plan) return;
+    const isHandled = () => (handled?.userId === userId ? handled.plan : planSeen) === plan;
+    let timer: ReturnType<typeof setTimeout>;
+    let isStopped = false;
+    function attempt(index: number) {
+      if (isStopped || index >= TRIES.length || isHandled()) return;
+      timer = setTimeout(async () => {
+        try {
+          const now = await recordPlan();
+          if (now && !isStopped) handled = { userId: userId!, plan: now };
+        } catch (error) {
+          if (index === TRIES.length - 1) reportError(error);
+        }
+        attempt(index + 1);
+      }, TRIES[index]);
+    }
+    attempt(0);
+    return () => {
+      isStopped = true;
+      clearTimeout(timer);
+    };
+  }, [userId, plan, planSeen]);
 
   return null;
 }

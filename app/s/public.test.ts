@@ -66,11 +66,17 @@ test("the share image is a PNG", async () => {
 test.each([["free", 1], ["pro", 0], [null, 0]] as const)("the badge, when Clerk says %s", async (plan, badges) => {
   vi.mocked(ownerPlan).mockResolvedValueOnce(plan);
   await publishSite(maya, siteId, 0, slug);
-  const page = await (await open(slug)).text();
+  const response = await open(slug);
+  expect(response.status).toBe(200);
+  const page = await response.text();
+  expect(page).toContain(samplePortfolio.info.title);
   expect(page.match(/Made with Folio/g) ?? []).toHaveLength(badges);
   expect(page.includes(".folio-badge")).toBe(badges === 1);
   if (badges) {
     expect(page).toContain('<a href="https://folio.test/?utm_source=badge">');
+    // Without these, a section could cover the badge or pull it off the page.
+    expect(page).toContain("main { display: flow-root; isolation: isolate; }");
+    expect(page).toMatch(/\.folio-badge \{ position: relative; z-index: 1; background:/);
     // The policy only allows this exact style, so the badge's CSS has to be in it.
     const css = page.match(/<style>([^]*?)<\/style>/)![1];
     expect(page).toContain(`sha256-${createHash("sha256").update(css).digest("base64")}`);

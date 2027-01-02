@@ -29,7 +29,7 @@ export const editAnswer = z.discriminatedUnion("status", [
     css: z.string(),
     used: z.number().int(),
   }),
-  z.object({ status: z.literal("limit"), plan: z.enum(["free", "pro"]) }),
+  z.object({ status: z.literal("limit"), plan: z.enum(["free", "pro"]), used: z.number().int() }),
   z.object({ status: z.literal("note"), note: z.string() }),
   z.object({ status: z.literal("problem"), problem: z.string() }),
 ]);

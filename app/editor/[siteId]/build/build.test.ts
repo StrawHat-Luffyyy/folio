@@ -416,7 +416,7 @@ describe("at the limit", () => {
     expect((await build(brief(), ...sections)).at(-1)).toEqual({ type: "done", used: 10 });
     const before = ai.calls.length;
     siteId = await createBuild(maya, "Another one");
-    expect(await build()).toEqual([{ type: "limit", plan: "free" }]);
+    expect(await build()).toEqual([{ type: "limit", plan: "free", used: 10 }]);
     expect(ai.calls).toHaveLength(before);
     expect((await load()).site.sections).toHaveLength(0);
   });
@@ -425,7 +425,7 @@ describe("at the limit", () => {
     await build(brief(), sections[0], refusal(400));
     await use(10);
     const before = ai.calls.length;
-    expect(await build()).toEqual([{ type: "limit", plan: "free" }]);
+    expect(await build()).toEqual([{ type: "limit", plan: "free", used: 10 }]);
     expect(ai.calls).toHaveLength(before);
     isPro = true;
     expect((await build(...sections.slice(1))).at(-1)).toEqual({ type: "done", used: 11 });

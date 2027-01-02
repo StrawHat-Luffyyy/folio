@@ -117,8 +117,13 @@ export function Editor({
   const { site, past, adopt, canUndo, apply, undo } = useSite(siteId, history, saving.autosave.change, (text) =>
     setMessage({ text, canUndo: false }),
   );
-  const [usedSince, setUsed] = useState(0);
-  const used = Math.max(usedBefore, usedSince);
+  // The newest count wins, also when it is lower: a new month starts at zero, and a failed edit is given back.
+  const [used, setUsed] = useState(usedBefore);
+  const [loaded, setLoaded] = useState(usedBefore);
+  if (loaded !== usedBefore) {
+    setLoaded(usedBefore);
+    setUsed(usedBefore);
+  }
   /** The plan that has no AI edits left, while the paywall says so. */
   const [limit, setLimit] = useState<Plan | null>(null);
   const [asking, setAsking] = useState<"load" | "leave" | null>(null);

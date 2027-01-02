@@ -3,22 +3,33 @@
 import { clerkClient, currentUser } from "@clerk/nextjs/server";
 import { updateTag } from "next/cache";
 import { planTag, proSince } from "@/lib/billing/owner";
+import type { Plan } from "@/lib/billing/plan";
 import { trackServer } from "./server";
 
 /**
- * Sends `subscription_started` once per account, and takes the badge off their pages. The browser can
- * call this at any time, so everything comes from Clerk and a flag on the user keeps it to one event.
+ * Someone's plan changed: their pages get or lose the badge, and the first time they become Pro is sent as
+ * `subscription_started`, once per account. The browser can call this at any time, so everything comes from Clerk.
+ * `planSeen` on the user only says what was handled last, and never decides what they get. Returns the plan.
  */
-export async function recordSubscription() {
+export async function recordPlan(): Promise<Plan | null> {
   const user = await currentUser();
-  if (!user || user.publicMetadata.subscriptionRecorded) return;
+  if (!user) return null;
   const since = await proSince(user.id);
-  if (!since) return;
+  const plan = since ? "pro" : "free";
+  const { planSeen = "free", subscriptionRecorded } = user.publicMetadata;
+  const isFirst = since && !subscriptionRecorded;
+  if (planSeen === plan && !isFirst) return plan;
   updateTag(planTag(user.id));
 
   // Marked first: a lost event is better than counting someone twice.
   const clerk = await clerkClient();
-  await clerk.users.updateUserMetadata(user.id, { publicMetadata: { subscriptionRecorded: true } });
-  // Two tabs can both get past the flag, so PostHog is also told this happens once.
-  trackServer(user.id, "subscription_started", { plan: "pro" }, since);
+  await clerk.users.updateUserMetadata(user.id, {
+    publicMetadata: { planSeen: plan, ...(isFirst && { subscriptionRecorded: true }) },
+  });
+  if (isFirst) {
+    // Two tabs can both get past the flag, so PostHog is also told this happens once.
+    const at = Number.isNaN(since.getTime()) ? new Date() : since;
+    trackServer(user.id, "subscription_started", { plan: "pro" }, at);
+  }
+  return plan;
 }

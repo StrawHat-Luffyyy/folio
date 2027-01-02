@@ -56,7 +56,7 @@ Edits autosave shortly after the user stops. Undo still works after a reload, up
 - At the limit, the paywall opens and no model is called. Hand editing and published sites keep working.
 - `/pricing` is public and shows Clerk's pricing table. `/account` has the plan, the edits used and Clerk's own screens.
 - The server reads the plan from Clerk (plan key `pro`). Checkout is Clerk's, not the prototype's card form.
-- After a downgrade, sites stay live, the badge returns and Free limits apply. There is no webhook, so the badge can take about an hour, or until the next publish.
+- After a downgrade, sites stay live, the badge returns and Free limits apply. There is no webhook, so the badge can take about an hour, or until they next open the app or publish.
 
 ## Site format
 

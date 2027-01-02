@@ -97,6 +97,20 @@ const attacks: Record<string, string> = {
   "old background attribute": `<table background="https://evil.test/x.png"><tr><td background="//evil.test/x.png">x</td></tr></table>`,
 };
 
+/** Class names that would style something outside their section, such as the "Made with Folio" badge. */
+const outsideClasses = [
+  `[body:has(&)_.folio-badge]:hidden!`,
+  `[body:has(&)_.folio-badge]:[display:none]`,
+  `[&,.folio-badge]:hidden!`,
+  `[&:not(a,b),.folio-badge]:hidden!`,
+  `[&[title=","],.folio-badge]:hidden!`,
+  `[:is(&,.folio-badge)]:hidden!`,
+  `[.folio-badge:not(&)]:hidden!`,
+  `[html:has(&)]:hidden`,
+  `md:[body:has(&)_.folio-badge]:hidden!`,
+  `[&_p]:[body:has(&)_.folio-badge]:hidden!`,
+];
+
 /** Class names that would put something unsafe in the page's CSS. */
 const badClasses = [
   `bg-[url(https://evil.test/x.png)]`,
@@ -134,6 +148,7 @@ const badClasses = [
   `supports-(--x:url(//evil.test)):flex`,
   `w-(--x,calc(1px)`,
   `w-(--x]`,
+  ...outsideClasses,
 ];
 
 const quote = (text: string) => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
@@ -231,6 +246,14 @@ test("the class attacks are real: Tailwind would put them in the CSS", async () 
   expect(css).toMatch(/:is\(<\/style/);
 });
 
+test("the classes that reach outside are real too", async () => {
+  for (const name of outsideClasses) {
+    const css = (await compile("@theme { --breakpoint-md: 48rem; } @tailwind utilities;")).build([name]);
+    // Without the class's own name, which has the same words in it.
+    expect(css.replace(/(?:\\.|[\w-])*\\\[(?:\\.|[\w-])*/g, "")).toMatch(/\.folio-badge|html/);
+  }
+});
+
 test("refuses HTML that is huge, and survives HTML that is absurdly deep", () => {
   expect(() => cleanHtml("x".repeat(100_001))).toThrow(/too long/);
   // Short enough as written, too long once every element has an id.
@@ -291,6 +314,13 @@ describe("safe content stays", () => {
     "w-(--x,calc(100%-1rem))",
     "[&:nth-child(3)]:flex",
     "[&:not(:last-child)]:border-b",
+    "[&:is(h2,h3)]:mt-2",
+    "[&[title=',']]:mt-2",
+    "md:[&_p]:hover:mt-2",
+    "has-[a,b]:flex",
+    "group-[.is-open]:flex",
+    "before:content-['a:b,c']",
+    "[color:red]",
   ])("class %s", (name) => expect(isSafeClass(name)).toBe(true));
 
   test("only our own image folder counts as ours", () => {

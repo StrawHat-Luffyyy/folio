@@ -30,6 +30,10 @@ test.each([
   expect(await planWith(...items)).toBe("free");
 });
 
+test("Pro with a start date we can't read is still Pro", async () => {
+  expect(await planWith({ ...item("active"), createdAt: undefined })).toBe("pro");
+});
+
 test("no subscription is Free, and no answer is neither", async () => {
   ask.mockRejectedValueOnce({ status: 404 });
   expect(await ownerPlan("user_maya")).toBe("free");

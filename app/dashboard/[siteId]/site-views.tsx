@@ -21,7 +21,7 @@ export function SiteViews(props: Props) {
           minutes to show up.
         </p>
         {props.plan === "free" && (
-          <Upgrade reason="stats" className="mt-1">
+          <Upgrade reason="stats" back={`views-${props.siteId}`} className="mt-1">
             See the full history
           </Upgrade>
         )}

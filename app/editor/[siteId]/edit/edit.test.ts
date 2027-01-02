@@ -272,17 +272,46 @@ describe("the limit", () => {
     await use(9);
     expect(await ask(heading, shorter)).toMatchObject({ status: "changed", used: 10 });
     expect(ai.calls).toHaveLength(1);
-    expect(await ask(heading)).toEqual({ status: "limit", plan: "free" });
+    expect(await ask(heading)).toEqual({ status: "limit", plan: "free", used: 10 });
     expect(ai.calls).toHaveLength(1);
     expect(await usage()).toHaveLength(10);
   });
 
-  test("edits at the same moment can't pass it together", async () => {
+  // The test database can't run two transactions at once, so this looks at the lock that keeps them apart.
+  test("edits at the same moment can't pass it together: one waits for the other", async () => {
     await use(9);
-    const results = await Promise.all(
-      [1, 2, 3, 4].map(() => reserveRequest({ id: randomUUID(), userId: maya, siteId, kind: "edit" }, 10)),
-    );
-    expect(results.toSorted()).toEqual(["limit", "limit", "limit", "reserved"]);
+    const db = database();
+    const transaction = db.transaction.bind(db) as (run: (tx: object) => Promise<unknown>) => Promise<unknown>;
+    const steps: PropertyKey[] = [];
+    let locks: unknown;
+    const spy = vi.spyOn(db, "transaction").mockImplementation(((run: (tx: object) => Promise<unknown>) =>
+      transaction(async (tx) => {
+        const watched = new Proxy(tx, {
+          get(target, name) {
+            steps.push(name);
+            return Reflect.get(target, name, target);
+          },
+        });
+        const result = await run(watched);
+        const real = tx as Parameters<Parameters<typeof db.transaction>[0]>[0];
+        // Still held after everything is done, and under this user's own number.
+        locks = await real.query(
+          real.raw.sql`SELECT count(*)::int4 AS held FROM pg_locks WHERE locktype = 'advisory' AND granted
+            AND (classid::bigint << 32 | objid::bigint) = hashtextextended(${maya}::text, 0)`
+            .returnsRow({ held: "pg/int4@1" })
+            .build(),
+        );
+        return result;
+      })) as never);
+    try {
+      expect(await reserveRequest({ id: randomUUID(), userId: maya, siteId, kind: "edit" }, 10)).toBe("reserved");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(locks).toEqual([{ held: 1 }]);
+    // Taken before anything is read.
+    expect(steps.indexOf("query")).toBeGreaterThan(-1);
+    expect(steps.indexOf("query")).toBeLessThan(steps.indexOf("orm"));
   });
 
   test("an edit that didn't work is given back", async () => {
@@ -307,6 +336,6 @@ describe("the limit", () => {
     isPro = true;
     await use(199);
     expect(await ask(heading, shorter)).toMatchObject({ status: "changed", used: 200 });
-    expect(await ask(heading)).toEqual({ status: "limit", plan: "pro" });
+    expect(await ask(heading)).toEqual({ status: "limit", plan: "pro", used: 200 });
   });
 });

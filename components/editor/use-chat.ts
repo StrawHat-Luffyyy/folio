@@ -17,7 +17,7 @@ export function useChat(
     apply: (kind: EditKind, change: (site: Site) => Change, by: "ai" | "undo") => Site | null;
     /** CSS for the classes the AI used, needed before they are shown. */
     onStyles: (css: string) => void;
-    /** How many AI edits are used this month, with this one. */
+    /** How many AI edits are used this month. */
     onUsed: (used: number) => void;
     /** There were none left for it. What was asked stays in the chat, to try again. */
     onLimit: (plan: Plan) => void;
@@ -53,7 +53,7 @@ export function useChat(
       if (response.status === 401) return end("problem", "You’re logged out. Log in again, then try again.");
       if (!response.ok) return end("problem", "That didn’t work. Try again in a moment.");
       const answer = editAnswer.parse(await response.json());
-      if (answer.status === "changed") onUsed(answer.used);
+      if (answer.status === "changed" || answer.status === "limit") onUsed(answer.used);
       if (stop.signal.aborted) return end("problem", "This stopped when you left the editor.");
       if (answer.status === "note") return end("note", answer.note);
       if (answer.status === "problem") return end("problem", answer.problem);
