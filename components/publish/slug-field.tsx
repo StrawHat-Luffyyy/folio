@@ -18,8 +18,8 @@ export function useSlugCheck(siteId: string, slug: string, current: string | nul
     if (!needsAnswer) return;
     let isOld = false;
     const timer = setTimeout(async () => {
-      const problem = await checkSlug(siteId, slug).catch(() => null);
-      if (!isOld) setAnswer({ slug, problem });
+      const problem = await checkSlug(siteId, slug).catch(() => undefined);
+      if (!isOld && problem !== undefined) setAnswer({ slug, problem });
     }, 350);
     return () => {
       isOld = true;

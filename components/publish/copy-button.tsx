@@ -19,10 +19,13 @@ export function CopyButton({
   }, [result]);
 
   async function copy() {
-    const worked = await navigator.clipboard.writeText(text).then(
-      () => true,
-      () => false,
-    );
+    let worked = true;
+    try {
+      // Browsers leave the clipboard out on pages without https.
+      await navigator.clipboard.writeText(text);
+    } catch {
+      worked = false;
+    }
     setResult({ text, worked });
   }
 

@@ -32,7 +32,7 @@ vi.mock("@/lib/analytics/server", () => ({
   trackServer: (...event: unknown[]) => void now.events.push(event),
   reportServerError: () => {},
 }));
-vi.mock("@/lib/site/image-store", () => ({ deleteImages: now.deleteFiles }));
+vi.mock("@/lib/site/image-store", () => ({ deleteOldImages: now.deleteFiles }));
 
 const maya = `user_${randomUUID()}`;
 let siteId: string;
@@ -47,7 +47,7 @@ beforeEach(async () => {
 test("each new publish sends one event, and only the first is a first one", async () => {
   await publish(siteId, 0, slug);
   await publish(siteId, 0);
-  await saveInfo(siteId, "New", "");
+  await saveInfo(siteId, 0, "New", "");
   await publish(siteId, 1);
   const sent = (first_publish: boolean) => [maya, "site_published", { site_id: siteId, first_publish }];
   const edited = [maya, "site_edited", { site_id: siteId, method: "hand", kind: "page_info" }];
@@ -72,7 +72,7 @@ test("unpublishing and deleting refresh the page, and deleting takes the images"
   await expect(remove(siteId)).rejects.toThrow("redirect /dashboard");
   expect(now.tags).toEqual([`site:${siteId}`, `site:${siteId}`]);
   await Promise.all(now.later.map((task) => task()));
-  expect(now.deleteFiles).toHaveBeenCalledWith(maya, siteId);
+  expect(now.deleteFiles).toHaveBeenCalledWith(maya);
 });
 
 test.each([["signed out", null], ["someone else", "user_sam"]])("%s can't do any of it", async (_who, user) => {
@@ -80,7 +80,10 @@ test.each([["signed out", null], ["someone else", "user_sam"]])("%s can't do any
   Object.assign(now, { user, tags: [], events: [] });
   expect(await publish(siteId, 0)).toMatchObject({ status: "refused" });
   expect(await saveAddress(siteId, `${slug}x`)).toEqual(expect.any(String));
-  expect(await saveInfo(siteId, "Mine", "")).toHaveProperty("problem");
+  // The same answer for the address it has and for a free one.
+  const answers = [await checkSlug(siteId, slug), await checkSlug(siteId, `${slug}x`)];
+  expect(answers).toEqual([expect.any(String), answers[0]]);
+  expect(await saveInfo(siteId, 0, "Mine", "")).toHaveProperty("problem");
   expect(await unpublish(siteId)).toEqual(expect.any(String));
   expect(await remove(siteId)).toEqual(expect.any(String));
   expect(now.tags).toEqual([]);

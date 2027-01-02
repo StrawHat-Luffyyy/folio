@@ -24,8 +24,8 @@ export async function readView(request: Request): Promise<View | null> {
   // Browsers always send this with a POST, and a page can't change it.
   if (!URL.canParse(headers.get("origin") ?? "") || new URL(headers.get("origin")!).host !== host) return null;
   if (Number(headers.get("content-length")) > MAX_BYTES) return null;
-  const text = await request.text().catch(() => "");
-  if (text.length > MAX_BYTES) return null;
+  const text = await readStart(request).catch(() => null);
+  if (text === null) return null;
 
   let sent: unknown;
   try {
@@ -37,6 +37,22 @@ export async function readView(request: Request): Promise<View | null> {
   const { site, source, referrer } = sent as Record<string, unknown>;
   if (typeof site !== "string" || !isId(site)) return null;
   return { site_id: site, utm_source: cleanTag(source), referrer: cleanHost(referrer, host) };
+}
+
+/** The body, or null as soon as it turns out to be too long. Not every request says its length. */
+async function readStart({ body }: Request): Promise<string | null> {
+  const reader = body?.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (let next = await reader?.read(); next && !next.done; next = await reader?.read()) {
+    size += next.value.length;
+    if (size > MAX_BYTES) {
+      await reader?.cancel();
+      return null;
+    }
+    parts.push(next.value);
+  }
+  return Buffer.concat(parts).toString();
 }
 
 /** Sends one view. It belongs to nobody: each has an id of its own, and PostHog makes no person for it. */

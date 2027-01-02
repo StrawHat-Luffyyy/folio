@@ -23,7 +23,9 @@ export function ClaimDialog({
 }) {
   const [slug, setSlug] = useState(() => suggestSlug(title));
   const check = useSlugCheck(siteId, slug);
-  const refused = refusal?.slug === slug ? refusal.reason : undefined;
+  /** The refusal that was there when the name was last edited. It may be free by now, so it's checked anew. */
+  const [old, setOld] = useState<typeof refusal>(null);
+  const refused = refusal !== old && refusal?.slug === slug ? refusal.reason : undefined;
   const isOff = isPublishing || check.problem !== null || refused !== undefined;
 
   return (
@@ -37,7 +39,17 @@ export function ClaimDialog({
           if (!isOff) onPublish(slug);
         }}
       >
-        <SlugField id="claim" hasFocus slug={slug} check={check} refusal={refused} onChange={setSlug} />
+        <SlugField
+          id="claim"
+          hasFocus
+          slug={slug}
+          check={check}
+          refusal={refused}
+          onChange={(text) => {
+            setSlug(text);
+            setOld(refusal);
+          }}
+        />
         <Button type="submit" disabled={isOff} className="mt-4 w-full disabled:opacity-40">
           {isPublishing ? "Publishing…" : "Publish my site"}
         </Button>

@@ -2,7 +2,7 @@ import "server-only";
 import { del, put } from "@vercel/blob";
 import sharp from "sharp";
 import { imagePath, imageProblems, isImage, isUpload, type UploadedImage } from "./image";
-import { deleteImagesOf, reserveImage } from "./store";
+import { deleteLeftovers, reserveImage } from "./store";
 import { SiteError } from "./types";
 
 /* Puts uploaded images in Vercel Blob. What is stored is always a copy we made, never the file itself. */
@@ -33,9 +33,8 @@ export async function prepareImage(file: Uint8Array): Promise<{ data: Buffer; wi
 
 const deleteFiles = (siteId: string, ids: string[]) => del(ids.map((id) => imagePath(siteId, id)));
 
-/** Deletes the images of a site that is gone. If it fails, their entries stay, so we still know of them. */
-export const deleteImages = (userId: string, siteId: string) =>
-  deleteImagesOf(userId, siteId, (ids) => deleteFiles(siteId, ids));
+/** Deletes the images of this user's deleted sites. What fails is tried again the next time. */
+export const deleteOldImages = (userId: string) => deleteLeftovers(userId, deleteFiles);
 
 /** Stores an image for one of this user's own sites. A `SiteError` says why it can't be used. */
 export async function storeImage(

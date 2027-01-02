@@ -9,7 +9,7 @@ import {
   changeSlug,
   createBuild,
   createSite,
-  deleteImagesOf,
+  deleteLeftovers,
   deleteSite,
   getDetails,
   getDraft,
@@ -42,7 +42,7 @@ beforeEach(async () => {
 });
 
 const info = (title: string) => ({ title, description: "New" });
-const edit = (title: string) => savePageInfo(maya, siteId, info(title));
+const edit = (title: string, revision = 0) => savePageInfo(maya, siteId, revision, info(title));
 const liveTitle = async (at = slug) => (await getPublished(at))?.site.info.title ?? null;
 
 describe("publishing", () => {
@@ -77,6 +77,14 @@ describe("publishing", () => {
     expect(b).toMatchObject({ slug: kept });
   });
 
+  test("a later page twice at once counts once too", async () => {
+    await publishSite(maya, siteId, 0, slug);
+    await edit("Changed");
+    const results = await Promise.all([1, 2, 3].map(() => publishSite(maya, siteId, 1)));
+    expect(results.map((result) => result.status)).toEqual(["published", "published", "published"]);
+    expect(results.filter((result) => result.status === "published" && result.isNew)).toHaveLength(1);
+  });
+
   test("refuses a page the user hasn't seen", async () => {
     await edit("Newer");
     expect(await publishSite(maya, siteId, 0, slug)).toMatchObject({ status: "refused" });
@@ -97,7 +105,7 @@ describe("publishing", () => {
     const id = await createBuild(maya, "A portfolio");
     await reserveRequest({ id: randomUUID(), userId: maya, siteId: id, kind: "build" });
     expect(await publishSite(maya, id, 0, slug)).toMatchObject({ status: "refused" });
-    expect(await savePageInfo(maya, id, info("Mine"))).toMatchObject({ status: "refused" });
+    expect(await savePageInfo(maya, id, 0, info("Mine"))).toMatchObject({ status: "refused" });
     expect(await getSite(maya, id)).toMatchObject({ revision: 0 });
   });
 });
@@ -149,15 +157,22 @@ test("unpublishing keeps the address and the draft, and the next publish isn't a
 test("page info is one more undo step, and is checked", async () => {
   await edit("Changed");
   expect((await getSite(maya, siteId))?.past).toEqual([samplePortfolio]);
-  expect(await edit(" ")).toMatchObject({ status: "refused" });
-  expect(await edit("x".repeat(121))).toMatchObject({ status: "refused" });
+  expect(await edit(" ", 1)).toMatchObject({ status: "refused" });
+  expect(await edit("x".repeat(121), 1)).toMatchObject({ status: "refused" });
+  expect(await edit("Fine", 1)).toEqual({ status: "saved", revision: 2 });
+});
+
+test("page info isn't saved over a page the user hasn't seen", async () => {
+  await edit("From another tab");
+  expect(await edit("From here")).toMatchObject({ status: "refused" });
+  expect((await getDraft(maya, siteId))?.info.title).toBe("From another tab");
 });
 
 test("someone else can't do any of it", async () => {
   await publishSite(maya, siteId, 0, slug);
   expect(await publishSite(sam, siteId, 0, name())).toMatchObject({ status: "refused" });
   expect(await changeSlug(sam, siteId, name())).toMatchObject({ status: "refused" });
-  expect(await savePageInfo(sam, siteId, info("Mine now"))).toMatchObject({ status: "refused" });
+  expect(await savePageInfo(sam, siteId, 0, info("Mine now"))).toMatchObject({ status: "refused" });
   expect(await unpublishSite(sam, siteId)).toBe(false);
   expect(await deleteSite(sam, siteId)).toBe(false);
   expect(await getDetails(sam, siteId)).toBeNull();
@@ -169,7 +184,7 @@ test("deleting takes the live page too, and then the images", async () => {
   await publishSite(maya, siteId, 0, slug);
   const image = await reserveImage(maya, siteId, 10, async () => {});
   const deleted: string[] = [];
-  const clean = (user: string) => deleteImagesOf(user, siteId, async (ids) => void deleted.push(...ids));
+  const clean = (user: string) => deleteLeftovers(user, async (_site, ids) => void deleted.push(...ids));
   // Not while the site is still there.
   await clean(maya);
   expect(deleted).toEqual([]);
@@ -180,6 +195,28 @@ test("deleting takes the live page too, and then the images", async () => {
   expect(deleted).toEqual([]);
   await clean(maya);
   expect(deleted).toEqual([image]);
+});
+
+test("images that couldn't be deleted are tried again, and other sites keep theirs", async () => {
+  const { Image } = database().orm.public;
+  const kept = await createSite(maya, samplePortfolio);
+  const old = { userId: maya, bytes: 1, createdAt: new Date(Date.now() - 60 * 60_000) };
+  const [gone, late, used] = [randomUUID(), randomUUID(), randomUUID()];
+  await Image.createAndCount([{ ...old, id: gone, siteId }, { ...old, id: used, siteId: kept }]);
+  await deleteSite(maya, siteId);
+  const left = async () => (await Image.select("id").where({ userId: maya }).all()).map(({ id }) => id).sort();
+
+  await expect(deleteLeftovers(maya, () => Promise.reject(new Error("down")))).rejects.toThrow("down");
+  expect(await left()).toEqual([gone, used].sort());
+
+  // An upload that was on its way gets its entry while the files are being deleted.
+  const asked: unknown[] = [];
+  await deleteLeftovers(maya, async (...files) => {
+    asked.push(files);
+    await Image.createAndCount([{ ...old, id: late, siteId, createdAt: new Date() }]);
+  });
+  expect(asked).toEqual([[siteId, [gone]]]);
+  expect(await left()).toEqual([late, used].sort());
 });
 
 test("an image that only the live page still has is kept", async () => {

@@ -77,6 +77,28 @@ describe("counting a view", () => {
     expect(capture).not.toHaveBeenCalled();
   });
 
+  test("stops reading a body that is too long", async () => {
+    let read = 0;
+    const cancel = vi.fn();
+    const body = new ReadableStream({
+      pull(controller) {
+        read += 400;
+        controller.enqueue(new Uint8Array(400).fill(32));
+      },
+      cancel,
+    });
+    const request = new Request("https://folio.test/s/view", { method: "POST", headers: browser, body, duplex: "half" } as RequestInit);
+    expect((await POST(request)).status).toBe(204);
+    expect(capture).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(read).toBeLessThan(3000);
+  });
+
+  test("measures bytes, not letters", async () => {
+    await send({ site, more: "é".repeat(600) });
+    expect(capture).not.toHaveBeenCalled();
+  });
+
   test("PostHog failing doesn't reach the visitor", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     capture.mockRejectedValue(new Error("down"));
@@ -145,7 +167,7 @@ describe("stats", () => {
     answer([
       [site, "", "", 2],
       [site, "linkedin", "", 3],
-      [site, null, "lnkd.in", 4],
+      [site, "", "lnkd.in", 4],
       [other, "github", "github.com", 1],
     ]);
     expect(await getViews([other, site])).toEqual({
@@ -170,7 +192,30 @@ describe("stats", () => {
     expect(await getViews([site])).toBeNull();
     answer("nothing");
     expect(await getViews([site])).toBeNull();
-    answer([1]);
+  });
+
+  test.each<[string, unknown]>([
+    ["no row", 1],
+    ["too short", [site, "", ""]],
+    ["too long", [site, "", "", 1, 1]],
+    ["no site", [null, "", "", 1]],
+    ["a tag that is no text", [site, 4, "", 1]],
+    ["a host that is no text", [site, "", {}, 1]],
+    ["a count in words", [site, "", "", "oops"]],
+    ["a negative count", [site, "", "", -1]],
+    ["half a view", [site, "", "", 0.5]],
+  ])("is null for a row with %s", async (_what, row) => {
+    answer([[site, "", "", 2], row]);
+    expect(await getViews([site])).toBeNull();
+  });
+
+  test("is null when PostHog left some out, rather than too low", async () => {
+    const rows = (count: number) => Array.from({ length: count }, (_, i) => [site, `tag${i}`, "", 1]);
+    answer(rows(9_999));
+    expect(await getViews([site])).toMatchObject({ [site]: { total: 9_999 } });
+    answer(rows(10_000));
+    expect(await getViews([site, other])).toBeNull();
+    fetchMock.mockResolvedValue(Response.json({ results: rows(1), hasMore: true }));
     expect(await getViews([site])).toBeNull();
   });
 });

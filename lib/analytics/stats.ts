@@ -12,6 +12,8 @@ export const STATS_DAYS = 7;
  */
 const ENDPOINT = `${project.host}/api/projects/${project.projectId}/endpoints/site_views_by_source/run?version=1`;
 const TIMEOUT = 5000;
+/** The LIMIT in the query. */
+const MAX_ROWS = 10_000;
 
 export type Views = Partial<Record<string, { total: number; sources: { name: string; views: number }[] }>>;
 
@@ -45,17 +47,25 @@ export async function getViews(siteIds: string[]): Promise<Views | null> {
   }
 }
 
+type Row = [siteId: string, tag: string, host: string, views: number];
+
+function isRow(row: unknown): row is Row {
+  if (!Array.isArray(row) || row.length !== 4) return false;
+  const views: unknown = row[3];
+  return row.slice(0, 3).every((name) => typeof name === "string") && Number.isSafeInteger(views) && (views as number) >= 0;
+}
+
 function addUp(answer: unknown): Views {
-  const rows = (answer as { results?: unknown } | null)?.results;
-  if (!Array.isArray(rows)) throw new Error("PostHog answered something else");
+  const { results: rows, hasMore } = (answer ?? {}) as { results?: unknown; hasMore?: unknown };
+  if (!Array.isArray(rows) || !rows.every(isRow)) throw new Error("PostHog answered something else");
+  // The smallest are left out, which could be all of one site's. No number is better than a wrong one.
+  if (hasMore === true || rows.length >= MAX_ROWS) throw new Error("There are too many sources to add up");
   const counts = new Map<string, Map<string, number>>();
-  for (const row of rows) {
-    if (!Array.isArray(row)) throw new Error("PostHog answered something else");
-    const [siteId, tag, host, views] = row;
-    const sources = counts.get(String(siteId)) ?? new Map<string, number>();
-    counts.set(String(siteId), sources);
+  for (const [siteId, tag, host, views] of rows) {
+    const sources = counts.get(siteId) ?? new Map<string, number>();
+    counts.set(siteId, sources);
     const name = sourceName(tag || null, host || null);
-    sources.set(name, (sources.get(name) ?? 0) + Number(views));
+    sources.set(name, (sources.get(name) ?? 0) + views);
   }
   return Object.fromEntries(
     [...counts].map(([siteId, named]) => {

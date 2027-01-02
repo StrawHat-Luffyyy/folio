@@ -236,14 +236,23 @@ export async function publishSite(
   const isFirst = now.publishedAt === null;
   let count: number;
   try {
-    const same = sites.where({ ...mine, revision });
-    // Of two first publishes at the same time, only one may pick the address and count as the first.
-    count = await (isFirst ? same.where((site) => site.publishedAt.isNull()) : same).updateAndCount({
-      published,
-      publishedRevision: revision,
-      publishedAt: new Date(),
-      ...(now.slug === null && { slug: address }),
-    });
+    // Only if nobody published it or changed its address since it was read. So of two publishes at the
+    // same time one counts, and the address we give back is the one it has.
+    count = await sites
+      .where({ ...mine, revision })
+      .where((site) => (now.slug === null ? site.slug.isNull() : site.slug.eq(now.slug)))
+      .where((site) => (now.publishedAt === null ? site.publishedAt.isNull() : site.publishedAt.eq(now.publishedAt)))
+      .where((site) =>
+        now.publishedRevision === null
+          ? site.publishedRevision.isNull()
+          : site.publishedRevision.eq(now.publishedRevision),
+      )
+      .updateAndCount({
+        published,
+        publishedRevision: revision,
+        publishedAt: new Date(),
+        ...(now.slug === null && { slug: address }),
+      });
   } catch (error) {
     if (await isSlugFree(siteId, address)) throw error;
     return { status: "address", reason: slugProblems.taken };
@@ -280,16 +289,21 @@ export async function changeSlug(
   }
 }
 
-/** Saves the title and description as one more edit of the draft, which Undo can take back. */
+/**
+ * Saves the title and description as one more edit of the draft, which Undo can take back. `revision`
+ * is the one the user is looking at, as in `publishSite`, because publishing often follows right after.
+ */
 export async function savePageInfo(
   userId: string,
   siteId: string,
+  revision: number,
   info: PageInfo,
 ): Promise<{ status: "saved"; revision: number } | Refused> {
   const row = ID.test(siteId)
     ? await database().orm.public.Site.select("draft", "revision").where({ id: siteId, userId }).first()
     : null;
   if (!row) return refused(notYours);
+  if (row.revision !== revision) return refused(changedElsewhere);
   // The build would take this for someone else's change, and stop.
   if (await isBuilding(userId, siteId)) return refused(stillBuilding);
   const before = read(row.draft);
@@ -300,7 +314,6 @@ export async function savePageInfo(
     if (error instanceof SiteError) return refused(error.message);
     throw error;
   }
-  const { revision } = row;
   const save = { siteId, saveId: crypto.randomUUID(), revision, draft, undone: 0, added: [before] };
   const result = await saveSite(userId, save);
   return result.status === "saved" ? result : refused(result.status === "refused" ? result.reason : changedElsewhere);
@@ -477,14 +490,23 @@ async function withoutUsed(userId: string, siteId: string, ids: string[]): Promi
   return ids.filter((id) => !pages.includes(imagePath(siteId, id)));
 }
 
-/** The images left over from a site that was deleted. `deleteFiles` gets them first, as in `reserveImage`. */
-export async function deleteImagesOf(userId: string, siteId: string, deleteFiles: (ids: string[]) => Promise<void>) {
-  if (!ID.test(siteId) || (await ownsSite(userId, siteId))) return;
-  const { Image } = database().orm.public;
-  const images = await Image.select("id").where({ siteId, userId }).all();
+/**
+ * Clears the images left over from this user's deleted sites. `deleteFiles` gets them first, as in
+ * `reserveImage`, so what fails is still here for the next try.
+ */
+export async function deleteLeftovers(userId: string, deleteFiles: (siteId: string, ids: string[]) => Promise<void>) {
+  const { Image, Site: sites } = database().orm.public;
+  // An upload can still be storing its file. Its entry stays until that is over, and goes the next time.
+  const before = isStale();
+  // The images before the sites. The other way round, those of a brand new site would look left over.
+  const images = await Image.select("id", "siteId").where({ userId }).all();
   if (images.length === 0) return;
-  await deleteFiles(images.map(({ id }) => id));
-  await Image.where({ siteId, userId }).deleteAndCount();
+  const kept = new Set((await sites.select("id").where({ userId }).all()).map(({ id }) => id));
+  const gone = Map.groupBy(images.filter(({ siteId }) => !kept.has(siteId)), ({ siteId }) => siteId);
+  for (const [siteId, left] of gone) {
+    await deleteFiles(siteId, left.map(({ id }) => id));
+    await Image.where({ siteId, userId }).where((image) => image.createdAt.lt(before)).deleteAndCount();
+  }
 }
 
 /** Whether it has the shape of a save. The pages in it are checked by `restoreSite`. */

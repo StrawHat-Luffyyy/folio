@@ -62,12 +62,13 @@ export function Settings({
   /** The revision with what was typed, or null after saying why it can't be saved. */
   async function storeInfo(): Promise<number | null> {
     if (!isInfoChanged) return revision;
-    const result = await saveInfo(siteId, shownInfo.title, shownInfo.description);
+    const result = await saveInfo(siteId, revision, shownInfo.title, shownInfo.description);
     if ("problem" in result) {
       say(result.problem);
       return null;
     }
-    setTypedInfo(null);
+    // Unless more was typed in the meantime.
+    setTypedInfo((now) => (now === typedInfo ? null : now));
     return result.revision;
   }
 
@@ -115,7 +116,11 @@ export function Settings({
               slug={shownSlug}
               check={check}
               refusal={slugRefusal}
-              onChange={(text) => setTypedSlug(text)}
+              onChange={(text) => {
+                setTypedSlug(text);
+                // It may be free by the time they come back to it.
+                setRefusal(null);
+              }}
             />
             <Button
               type="submit"

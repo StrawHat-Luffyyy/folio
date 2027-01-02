@@ -28,7 +28,7 @@ test("only what was published, and only while it is", async () => {
   expect((await card(slug)).status).toBe(404);
 
   await publishSite(maya, siteId, 0, slug);
-  await savePageInfo(maya, siteId, { title: "Secret draft", description: "" });
+  await savePageInfo(maya, siteId, 0, { title: "Secret draft", description: "" });
   const response = await open(slug);
   expect(response.status).toBe(200);
   expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");

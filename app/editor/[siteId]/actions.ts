@@ -6,7 +6,7 @@ import { trackServer } from "@/lib/analytics/server";
 import type { Save, SaveResult } from "@/lib/site/autosave";
 import { addressTag, siteTag } from "@/lib/site/live";
 import { slugProblem, slugProblems } from "@/lib/site/slug";
-import { isId, isSlugFree, publishSite, saveSite, type PublishResult } from "@/lib/site/store";
+import { isSlugFree, ownsSite, publishSite, saveSite, type PublishResult } from "@/lib/site/store";
 
 /** Saves what changed in the editor. The store checks that the site belongs to this user. */
 export async function save(changes: Save): Promise<SaveResult> {
@@ -17,9 +17,11 @@ export async function save(changes: Save): Promise<SaveResult> {
 /** What is wrong with a name for a site's address, or null if it can have it. */
 export async function checkSlug(siteId: string, slug: string): Promise<string | null> {
   const { userId } = await auth();
-  if (!userId || !isId(siteId)) return null;
+  if (!userId) return "You’re logged out. Log in again to check this name.";
   const problem = slugProblem(slug);
   if (problem) return problem;
+  // Otherwise this would tell which address someone else's site has.
+  if (!(await ownsSite(userId, siteId))) return "This site isn’t in your account.";
   return (await isSlugFree(siteId, slug)) ? null : slugProblems.taken;
 }
 
