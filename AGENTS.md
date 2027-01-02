@@ -47,7 +47,7 @@ An AI site builder for one-page sites: portfolios, landing pages and link pages.
 - Prisma ORM (current stable version) with Prisma Postgres
 - Clerk for auth and billing
 - PostHog for events, error tracking, session replay, LLM analytics, feature flags, experiments and surveys
-- OpenAI through the OpenAI SDK
+- AI through the Vercel AI SDK. `lib/ai/models.ts` is the only file that knows the providers, and lists the models to try in order. The `strong` tier writes a page's brief, and the `fast` one its sections and the chat edits. `sketch` draws a first layout to look at until the brief is there. `lib/ai/generate.ts` turns to the next one when a model fails or takes too long, and leaves that one alone for a while. During development they are free ones, from Gemini's free tier and OpenRouter's `:free` models. Either can build a page without the other. Never add a paid fallback without asking. `AI_PROVIDER=sample` uses no AI at all, for work on everything around it.
 - Vercel Blob for images, deployed on Vercel
 - No UI component library, no editor library
 
@@ -84,7 +84,7 @@ Treat this as a real product with paying users, not a demo.
 
 - A site is a list of sections (each with a name and its HTML), plus a theme and page info. Section HTML uses Tailwind classes and the theme's colors and fonts.
 - Every change to a site is cleaned before it's saved: no scripts, event handlers, iframes or forms, and images only from our own storage. Normal links to other sites (GitHub, LinkedIn) are fine.
-- The editor and the AI change a site through the same small set of functions. Nothing edits a site any other way. They are in `lib/site/change.ts`; `clean.ts` beside it is the filter and `render.ts` turns a site into a page. `store.ts` loads and saves sites, and only ever for the user it is given. A new way past the filter gets a case in `attacks.test.ts`.
+- The editor and the AI change a site through the same small set of functions. Nothing edits a site any other way. They are in `lib/site/change.ts`; `clean.ts` beside it is the filter and `render.ts` turns a site into a page. `lib/ai/build.ts` runs the AI build. `lib/ai/edit.ts` asks for a chat edit, and the editor applies it with `lib/site/ask.ts`. `store.ts` loads and saves sites, and only ever for the user it is given. A new way past the filter gets a case in `attacks.test.ts`.
 - Published sites live at `/s/their-name` and load no JavaScript except the view counter.
 
 ## Rules (ask before changing these)

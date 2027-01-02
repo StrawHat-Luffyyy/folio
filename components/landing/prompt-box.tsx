@@ -13,7 +13,7 @@ import {
 import { Icon } from "@/components/icons";
 import { track } from "@/lib/analytics/client";
 import { addGithubToPrompt, parseGithubUsername } from "@/lib/github";
-import { savePrompt } from "@/lib/saved-prompt";
+import { MAX_PROMPT, savePrompt, tooLong } from "@/lib/saved-prompt";
 import { useReducedMotion } from "./hooks";
 import { siteIds, sites, type SiteId } from "./samples";
 
@@ -121,6 +121,11 @@ export function PromptBox({
     const text = prompt.trim();
     if (!text) {
       setPromptError("Describe your site first. A sentence is enough.");
+      promptRef.current?.focus();
+      return;
+    }
+    if (text.length > MAX_PROMPT) {
+      setPromptError(tooLong);
       promptRef.current?.focus();
       return;
     }

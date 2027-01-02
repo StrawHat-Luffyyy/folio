@@ -77,7 +77,7 @@ The server compiles the Tailwind classes each site uses into its CSS. Theme font
 
 Prisma Postgres stores:
 
-- **Site:** Clerk user id, slug, draft, published copy, publish date
+- **Site:** Clerk user id, slug, draft, AI build progress (prompt, brief, sections done), published copy, publish date
 - **Version:** the last 20 drafts of each site
 - **AI usage:** user, month, type of request, and status (reserved, completed or failed)
 
@@ -91,7 +91,7 @@ All events are defined in one typed file, with one helper for the browser and on
 | --- | --- | --- |
 | `prompt_submitted` | A prompt is sent from any prompt box | source, used_chip, template, prompt_length |
 | `signed_up` | Once per new account | method |
-| `site_generated` | A first draft finishes | site_id, start (prompt or template), template, model, variant, duration |
+| `site_generated` | A first draft finishes | site_id, start (prompt or template), template, model, variant, used_fallback, duration |
 | `site_edited` | A change is applied, not per keystroke | site_id, method (hand or ai), kind |
 | `site_published` | Each publish | site_id, first_publish |
 | `ai_edit_applied` | A chat edit is applied | site_id, scope, change_count, model |
@@ -105,7 +105,7 @@ All events are defined in one typed file, with one helper for the browser and on
 - **Views:** our server sends `site_viewed` to a separate PostHog project, without creating a person.
 - **AI calls:** every call is traced in PostHog LLM analytics with user, site, model and cost.
 - **Flag:** `free-ai-allowance` holds the Free limit, 10. The server reads it and falls back to 10.
-- **Experiment:** `first-draft-model` compares a `strong` and a `fast` OpenAI model for first drafts from a prompt. The goal is `site_published`. Template fills and chat edits always use the fast model.
+- **Experiment:** `first-draft-model` compares a `strong` and a `fast` model for first drafts from a prompt. The goal is `site_published`. Template fills and chat edits always use the fast model.
 - **Survey:** after the user's first build, once per person: "How close is this to what you had in mind?" from 1 to 5.
 
 ## Out of scope

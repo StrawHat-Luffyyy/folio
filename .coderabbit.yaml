@@ -17,8 +17,9 @@ reviews:
     - "!**/node_modules/**"
     - "!**/.next/**"
     - "!**/.vercel/**"
-    - "!**/out/**"
-    - "!**/build/**"
+    # Only at the top, where the output goes. app/editor/[siteId]/build is our own code.
+    - "!out/**"
+    - "!build/**"
     - "!**/dist/**"
     - "!**/coverage/**"
     - "!**/next-env.d.ts"

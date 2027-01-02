@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { withoutHidden } from "./clean";
 import { compileStyles } from "./styles";
 import { toolbarClasses } from "./edit";
-import { allFonts, fontFiles } from "./theme";
+import { allFonts, fontFiles, type Font } from "./theme";
 import type { Section, Site } from "./types";
 
 /** Turns a site into a complete HTML page. It needs no JavaScript and has none. */
@@ -17,12 +17,13 @@ export async function renderPage(site: Site): Promise<string> {
  * the earlier versions in `past`, because Undo can bring back a section that's gone by now.
  */
 export async function renderCanvas(site: Site, past: Site[] = []): Promise<string> {
+  return shell(site, join(site.sections), (await canvasCss(site, past, allFonts)) + canvasStyles);
+}
+
+/** The CSS for an open canvas after the AI wrote something new. The fonts are in the page already. */
+export function canvasCss(site: Site, past: Site[] = [], fonts: Font[] = []): Promise<string> {
   const html = new Set([site, ...past].flatMap(({ sections }) => sections.map((s) => s.html)));
-  const css = await compileStyles(site.theme, [...html].join("\n"), {
-    classes: toolbarClasses,
-    fonts: allFonts,
-  });
-  return shell(site, join(site.sections), css + canvasStyles);
+  return compileStyles(site.theme, [...html].join("\n"), { classes: toolbarClasses, fonts });
 }
 
 const canvasStyles = `

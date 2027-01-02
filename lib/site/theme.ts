@@ -113,11 +113,19 @@ export function themeTokens(theme: Theme): string {
 }
 
 /** Black or white, whichever has more contrast on a hex color. */
-export function readableOn(hex: string): string {
+export const readableOn = (hex: string): string =>
+  contrast(hex, "#ffffff") >= contrast(hex, "#000000") ? "#ffffff" : "#000000";
+
+/** How far apart two hex colors are, from 1 to 21. Small text needs 4.5. */
+export function contrast(one: string, other: string): number {
+  const [dark, light] = [luminance(one), luminance(other)].sort((a, b) => a - b);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((at) => {
     const channel = parseInt(hex.slice(at, at + 2), 16) / 255;
     return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
   });
-  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return 1.05 / (light + 0.05) >= (light + 0.05) / 0.05 ? "#ffffff" : "#000000";
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }

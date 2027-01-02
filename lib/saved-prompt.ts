@@ -4,6 +4,10 @@
  */
 const key = "folio:prompt";
 
+/** In characters. A long resume fits. */
+export const MAX_PROMPT = 20_000;
+export const tooLong = `That’s too long. Keep it under ${MAX_PROMPT.toLocaleString("en")} characters.`;
+
 /** Returns false when the browser blocks storage. Never throws. */
 export function savePrompt(prompt: string): boolean {
   try {
@@ -22,10 +26,10 @@ export function readSavedPrompt(): string | null {
   }
 }
 
-/** Call once the prompt has been used, so it doesn't come back for the next site. */
-export function clearSavedPrompt() {
+/** Call once this prompt has been used, so it doesn't come back. One written since then stays. */
+export function clearSavedPrompt(used: string) {
   try {
-    localStorage.removeItem(key);
+    if (localStorage.getItem(key) === used) localStorage.removeItem(key);
   } catch {
     // Nothing was saved if storage is blocked.
   }

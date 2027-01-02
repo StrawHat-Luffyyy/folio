@@ -6,7 +6,7 @@ import { NewSite } from "./new-site";
 
 export const metadata: Metadata = { title: "Your new site" };
 
-/** Where people land after signing up. The editor and the AI build open here later. */
+/** Where people land after signing up. It makes their site and goes on to the editor. */
 export default async function NewSitePage() {
   await auth.protect();
   return (

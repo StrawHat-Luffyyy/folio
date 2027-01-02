@@ -288,6 +288,13 @@ export function hiddenElements(html: string): { id: string; label: string }[] {
   return found;
 }
 
+/** A few words of some HTML, or what an image in it shows, to tell it apart from the rest. */
+export function labelOf(html: string): string {
+  const root = parse(html);
+  const image = [...elements(root)].find((node) => node.tagName === "img");
+  return short(words(root)) || (image && attribute(image, "alt")) || "Image";
+}
+
 const words = (node: Dom.Node): string => {
   if (tree.isTextNode(node)) return node.value;
   return "childNodes" in node ? node.childNodes.map(words).join(" ") : "";

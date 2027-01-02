@@ -4,7 +4,7 @@ import { database } from "@/lib/db";
 import { createAutosave, type History, type Save } from "./autosave";
 import { createSite as newSite, restoreSite, setPageInfo, setTheme } from "./change";
 import { samplePortfolio } from "./sample";
-import { createSite, getDraft, getSite, listSites, saveSite } from "./store";
+import { createBuild, createSite, getDraft, getSite, listSites, saveSite } from "./store";
 import type { Site } from "./types";
 
 /* These run against a real Postgres, made by test/database.ts with the real migrations. */
@@ -35,16 +35,16 @@ const titles = (saved: { past: Site[] } | null) => saved?.past.map(({ info }) =>
 
 describe("saving", () => {
   test("gives a site and its undo steps back exactly as they were", async () => {
-    expect(await getSite(maya, siteId)).toEqual({ site: pages[0], revision: 0, past: [] });
+    expect(await getSite(maya, siteId)).toEqual({ site: pages[0], revision: 0, past: [], build: null });
     const draft = setTheme(pages[2], { mode: "dark" }).site;
     const result = await saveSite(maya, change({ draft, added: [pages[0], pages[1]] }));
     expect(result).toEqual({ status: "saved", revision: 1 });
 
     const saved = await getSite(maya, siteId);
-    expect(saved).toEqual({ site: draft, revision: 1, past: [pages[0], pages[1]] });
+    expect(saved).toEqual({ site: draft, revision: 1, past: [pages[0], pages[1]], build: null });
     // The editor compares pages as text, so the order of the properties matters too.
     expect(JSON.stringify(saved)).toBe(
-      JSON.stringify({ site: draft, revision: 1, past: [pages[0], pages[1]] }),
+      JSON.stringify({ site: draft, revision: 1, past: [pages[0], pages[1]], build: null }),
     );
     expect(await getDraft(maya, siteId)).toEqual(draft);
   });
@@ -75,7 +75,7 @@ describe("saving", () => {
     ]);
     expect(results.map(({ status }) => status).sort()).toEqual(["conflict", "saved"]);
     const winner = results[0].status === "saved" ? pages[5] : pages[6];
-    expect(await getSite(maya, siteId)).toEqual({ site: winner, revision: 1, past: [pages[0]] });
+    expect(await getSite(maya, siteId)).toEqual({ site: winner, revision: 1, past: [pages[0]], build: null });
   });
 });
 
@@ -139,7 +139,7 @@ describe("ownership", () => {
     expect(await getDraft(sam, siteId)).toBeNull();
     const save = change();
     expect(await saveSite(sam, save)).toMatchObject({ status: "refused" });
-    expect(await getSite(maya, siteId)).toEqual({ site: pages[0], revision: 0, past: [] });
+    expect(await getSite(maya, siteId)).toEqual({ site: pages[0], revision: 0, past: [], build: null });
 
     // Not even with the id of a save that got through.
     await saveSite(maya, save);
@@ -204,7 +204,7 @@ describe("what comes from a browser", () => {
     ["an undo step that's too big", () => change({ added: [big(51_000)] })],
   ])("refuses %s, and changes nothing", async (_name, input) => {
     expect(await saveSite(maya, input())).toMatchObject({ status: "refused", reason: expect.any(String) });
-    expect(await getSite(maya, siteId)).toEqual({ site: pages[0], revision: 0, past: [] });
+    expect(await getSite(maya, siteId)).toEqual({ site: pages[0], revision: 0, past: [], build: null });
   });
 
   test("saves 20 steps of nearly the largest size", async () => {
@@ -218,6 +218,16 @@ describe("what comes from a browser", () => {
     expect(await getSite(maya, "sample")).toBeNull();
     expect(await getDraft(maya, "\0")).toBeNull();
   });
+});
+
+test("starting the same build again gives the same site, and never someone else's", async () => {
+  const id = crypto.randomUUID();
+  const both = await Promise.all([createBuild(maya, "A prompt", id), createBuild(maya, "A prompt", id)]);
+  expect([...both, await createBuild(maya, "A prompt", id)]).toEqual([id, id, id]);
+  expect(await createBuild(maya, "A prompt")).not.toBe(id);
+  await expect(createBuild("user_sam", "Mine", id)).rejects.toThrow();
+  await expect(createBuild(maya, "A prompt", "sample")).rejects.toThrow();
+  expect((await getSite(maya, id))?.build?.prompt).toBe("A prompt");
 });
 
 /** Three sections with this much text each. */

@@ -15,6 +15,8 @@ const tailwindFiles = Promise.all([
 const base = `
   html { scroll-behavior: smooth; background: var(--color-page); }
   body { background: var(--color-page); color: var(--color-ink); line-height: 1.55; overflow-wrap: break-word; }
+  /* One long word, often in large type. This also lets the column around it shrink. */
+  a[href^="mailto:"] { overflow-wrap: anywhere; }
   h1, h2, h3, h4, h5, h6 { font-family: var(--font-heading); text-wrap: balance; }
   summary { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }

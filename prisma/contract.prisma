@@ -17,6 +17,8 @@ model Site {
   revision   Int       @default(0)
   /// The save that made this revision, so sending it again isn't mistaken for a conflict.
   lastSaveId String?
+  /// How far the AI build is, as `Build` in lib/site/build.ts. Null for a site that wasn't built by AI.
+  build      Json?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @default(now())
   versions   Version[]
@@ -33,4 +35,23 @@ model Version {
 
   // Also serves the relation, so that needs no index of its own.
   @@id([siteId, number])
+}
+
+/// One AI request: a build or a chat edit. Kept after its site is deleted, because it still counts.
+model AiUsage {
+  id        String   @id
+  /// The Clerk user who asked.
+  userId    String
+  siteId    String
+  /// In UTC, such as 2027-01.
+  month     String
+  /// build or edit
+  kind      String
+  /// reserved, completed or failed
+  status    String
+  createdAt DateTime @default(now())
+  /// Goes up while a request runs, so one that died can be told from one still going.
+  updatedAt DateTime @default(now())
+
+  @@index([userId, month])
 }

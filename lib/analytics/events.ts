@@ -27,6 +27,8 @@ export type AnalyticsEvents = {
     model: string;
     /** The first-draft-model variant, or null when the build wasn't in the experiment. */
     variant: ModelVariant | null;
+    /** True if the first choice of model couldn't write all of it. Leave these out of the experiment. */
+    used_fallback: boolean;
     duration_ms: number;
   };
   site_edited: {
@@ -71,6 +73,9 @@ export type AnalyticsEvents = {
 
 /** Events that belong to the app's own PostHog project. */
 export type AppEvent = Exclude<keyof AnalyticsEvents, "site_viewed">;
+
+/** Each call to a model. Its properties are PostHog's own, filled in by `traceGeneration`. */
+export const AI_GENERATION = "$ai_generation";
 
 /** Added to everything we send, including pageviews and errors. */
 export const baseProperties = {

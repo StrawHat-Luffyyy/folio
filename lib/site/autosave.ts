@@ -65,8 +65,14 @@ export function createAutosave({
   let isSending = false;
   let failures = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let waiting: ((isSaved: boolean) => void)[] = [];
 
   function show(next: SaveState) {
+    // Also when it stays the same, such as when sending again didn't work either.
+    if (next.status !== "saving") {
+      waiting.forEach((answer) => answer(next.status === "saved"));
+      waiting = [];
+    }
     if (next.status === state.status && next.status !== "refused") return;
     state = next;
     onChange();
@@ -90,8 +96,11 @@ export function createAutosave({
       show({ status: "saving" });
     }
 
+    const sending = unanswered;
     isSending = true;
-    const result = await send(unanswered.save).catch(() => null);
+    const result = await send(sending.save).catch(() => null);
+    // The server's own page took its place in the meantime.
+    if (unanswered !== sending) return;
     isSending = false;
     if (isOver()) return;
 
@@ -103,7 +112,7 @@ export function createAutosave({
     failures = 0;
     if (result.status === "saved") {
       revision = result.revision;
-      saved = unanswered.history;
+      saved = sending.history;
       unanswered = null;
       if (changedSteps(saved, latest)) {
         show({ status: "saving" });
@@ -142,6 +151,24 @@ export function createAutosave({
     /** Saves without waiting, such as when the tab is hidden or the connection is back. */
     flush() {
       if (state.status !== "saved" && state.status !== "refused") void sendNow();
+    },
+    /** Saves now, and says whether everything is saved. */
+    settle(): Promise<boolean> {
+      this.flush();
+      if (state.status !== "saving" && !isSending) return Promise.resolve(state.status === "saved");
+      return new Promise((answer) => waiting.push(answer));
+    },
+    /** Takes over a page the server changed and saved itself, as it does while the AI builds. */
+    adopt(newRevision: number, next: History) {
+      if (isOver()) return;
+      clearTimeout(timer);
+      unanswered = null;
+      isSending = false;
+      failures = 0;
+      revision = newRevision;
+      saved = latest = next;
+      show({ status: "saved" });
+      onChange();
     },
     /** Gives up what isn't saved. */
     stop() {

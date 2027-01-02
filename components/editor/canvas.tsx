@@ -21,7 +21,9 @@ type Outline = { box: Box; details: Details };
 /** The page, live and editable, at the width of a desktop or a phone. */
 export function Canvas({
   html,
+  styles,
   site,
+  building,
   device,
   fill,
   preview,
@@ -34,7 +36,11 @@ export function Canvas({
 }: {
   /** The whole document to start from. Later changes come in through `site`. */
   html: string;
+  /** CSS for what the AI wrote since. */
+  styles?: string;
   site: Site;
+  /** New sections settle into place while the AI adds them. */
+  building: boolean;
   device: Device;
   /** On a real phone the page takes the whole space, at its own size. */
   fill: boolean;
@@ -77,7 +83,11 @@ export function Canvas({
   const left = (space.width - width * scale) / 2;
   const top = (space.height - height * scale) / 2;
 
-  useLayoutEffect(() => page?.show(site), [page, site]);
+  useLayoutEffect(() => {
+    if (styles) page?.setStyles(styles);
+  }, [page, styles]);
+  const show = useEffectEvent((next: Site) => page?.show(next, building));
+  useLayoutEffect(() => show(site), [page, site]);
 
   useEffect(() => {
     page?.setMode({ editable: !preview, phone: device === "phone" || fill });
@@ -207,12 +217,13 @@ export function Canvas({
       onClick={(event) => {
         if (event.target === event.currentTarget) onSelect(null);
       }}
+      // `clip` and not `hidden`, which scrolling to a section would move as well.
       // Above the app's grain, so colors look as they will on the real page. Kept out of
       // PostHog, because everything here is the user's own words.
-      className="ph-no-capture relative z-40 min-h-0 min-w-0 overflow-hidden bg-bg"
+      className="ph-no-capture relative z-40 min-h-0 min-w-0 flex-1 overflow-clip bg-bg"
     >
       <div
-        className={`absolute overflow-hidden ${fill ? "" : "rounded-control outline outline-line-strong"} ${space.width ? "" : "invisible"}`}
+        className={`absolute overflow-clip ${fill ? "" : "rounded-control outline outline-line-strong"} ${space.width ? "" : "invisible"}`}
         style={{ top, left, width: width * scale, height: height * scale }}
       >
         <iframe

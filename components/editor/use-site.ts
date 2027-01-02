@@ -25,14 +25,19 @@ export function useSite(
   }
 
   /** Returns the new site, or null if nothing changed. */
-  function apply(kind: EditKind, change: (site: Site) => Change): Site | null {
+  function apply(
+    kind: EditKind,
+    change: (site: Site) => Change,
+    /** Taking an edit back is a step too, but not another edit. */
+    by: "hand" | "ai" | "undo" = "hand",
+  ): Site | null {
     const { site, past } = latest.current;
     try {
       const next = change(site).site;
       if (JSON.stringify(next) === JSON.stringify(site)) return null;
       checkSize(next);
       keep({ site: next, past: [...past, site].slice(-MAX_UNDO) });
-      track("site_edited", { site_id: siteId, method: "hand", kind });
+      if (by !== "undo") track("site_edited", { site_id: siteId, method: by, kind });
       return next;
     } catch (error) {
       if (!(error instanceof SiteError)) throw error;
@@ -47,5 +52,11 @@ export function useSite(
     if (earlier) keep({ site: restoreSite(earlier).site, past: past.slice(0, -1) });
   }
 
-  return { site: history.site, canUndo: history.past.length > 0, apply, undo };
+  /** Shows a page that was changed and saved by the server. */
+  function adopt(next: History) {
+    latest.current = next;
+    setHistory(next);
+  }
+
+  return { site: history.site, past: history.past, adopt, canUndo: history.past.length > 0, apply, undo };
 }
