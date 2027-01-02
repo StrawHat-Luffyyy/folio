@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { ownerPlan } from "./owner";
+import { ownerPlan, proSince } from "./owner";
 
 const ask = vi.hoisted(() => vi.fn());
 vi.mock("@clerk/nextjs/server", () => ({
@@ -30,8 +30,11 @@ test.each([
   expect(await planWith(...items)).toBe("free");
 });
 
-test("Pro with a start date we can't read is still Pro", async () => {
-  expect(await planWith({ ...item("active"), createdAt: undefined })).toBe("pro");
+test.each([undefined, null, NaN, "soon"])("Pro that began at %s is still Pro, without a made-up date", async (createdAt) => {
+  const odd = { ...item("active"), createdAt };
+  expect(await planWith(odd)).toBe("pro");
+  ask.mockResolvedValueOnce({ subscriptionItems: [odd] });
+  expect((await proSince("user_maya"))!.getTime()).toBeNaN();
 });
 
 test("no subscription is Free, and no answer is neither", async () => {

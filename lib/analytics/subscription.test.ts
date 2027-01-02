@@ -33,7 +33,7 @@ test("sends the new subscription once, with a time that never changes", async ()
   await recordPlan();
   expect(now.events).toEqual([["user_maya", "subscription_started", { plan: "pro" }, new Date(1000)]]);
   expect(now.tags).toEqual(["plan:user_maya"]);
-  expect(now.user!.publicMetadata).toEqual({ signUpRecorded: true, subscriptionRecorded: true, planSeen: "pro" });
+  expect(now.user!.publicMetadata).toEqual({ signUpRecorded: true, subscriptionRecorded: true, planSeen: "pro-1000" });
 });
 
 test("someone who comes back to Pro loses the badge again, without a second event", async () => {
@@ -43,6 +43,15 @@ test("someone who comes back to Pro loses the badge again, without a second even
   now.since = new Date(2000);
   expect(await recordPlan()).toBe("pro");
   expect(now.tags).toEqual(["plan:user_maya", "plan:user_maya", "plan:user_maya"]);
+  expect(now.events).toHaveLength(1);
+});
+
+test("Pro that ended and began again unnoticed counts as a change", async () => {
+  await recordPlan();
+  now.since = new Date(2000);
+  await recordPlan();
+  await recordPlan();
+  expect(now.tags).toEqual(["plan:user_maya", "plan:user_maya"]);
   expect(now.events).toHaveLength(1);
 });
 

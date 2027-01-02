@@ -12,7 +12,7 @@ const TIMEOUT = 5000;
 /** Everything kept about a user's plan. */
 export const planTag = (userId: string) => `plan:${userId}`;
 
-/** Since when someone has Pro, or null if they don't. It throws if Clerk doesn't answer. */
+/** Since when someone has Pro, or null if they don't. An invalid date if Clerk sent none. It throws if Clerk doesn't answer. */
 export async function proSince(userId: string): Promise<Date | null> {
   const clerk = createClerkClient({
     secretKey: process.env.CLERK_SECRET_KEY,
@@ -34,7 +34,9 @@ export async function proSince(userId: string): Promise<Date | null> {
       // While Clerk tries a failed payment again, they keep it. Cancelled, it's theirs until what they paid for ends.
       (status === "active" || status === "past_due" || (status === "canceled" && (periodEnd ?? 0) > Date.now())),
   );
-  return pro ? new Date(pro.createdAt) : null;
+  if (!pro) return null;
+  // `new Date(null)` would be 1970.
+  return new Date(Number.isFinite(pro.createdAt) ? pro.createdAt : NaN);
 }
 
 /** The plan of a published page's owner. Null if Clerk doesn't answer. */

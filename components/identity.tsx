@@ -9,8 +9,8 @@ import { planOf, type Plan } from "@/lib/billing/plan";
 
 // Outside the component, so a remount can't record the same thing twice.
 let recordedFor: string | null = null;
-/** The plan the server handled last in this tab. Clerk's copy of the user here can be older. */
-let handled: { userId: string; plan: Plan } | null = null;
+/** The plan the server handled last since this page loaded, or null while there is a new one to handle. */
+let handled: { userId: string; plan: Plan | null } | null = null;
 
 /** When to tell the server about a new plan, in ms. Clerk may need a moment, and a connection can drop. */
 const TRIES = [0, 5_000, 30_000];
@@ -22,7 +22,7 @@ export function Identity() {
   const userId = user?.id;
   const isNew = user && !user.publicMetadata.signUpRecorded;
   const plan = userId && has ? planOf(has) : null;
-  const planSeen = user?.publicMetadata.planSeen === "pro" ? "pro" : "free";
+  const wasPro = (user?.publicMetadata.planSeen ?? "free") !== "free";
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -38,7 +38,11 @@ export function Identity() {
 
   useEffect(() => {
     if (!userId || !plan) return;
-    const isHandled = () => (handled?.userId === userId ? handled.plan : planSeen) === plan;
+    // Someone who never had Pro has nothing to handle. Pro is always checked once, because only the server can
+    // tell whether it is still the same one.
+    if (plan === "free" && !wasPro && handled?.userId !== userId) return;
+    const isHandled = () => handled?.userId === userId && handled.plan === plan;
+    if (!isHandled()) handled = { userId, plan: null };
     let timer: ReturnType<typeof setTimeout>;
     let isStopped = false;
     function attempt(index: number) {
@@ -58,7 +62,7 @@ export function Identity() {
       isStopped = true;
       clearTimeout(timer);
     };
-  }, [userId, plan, planSeen]);
+  }, [userId, plan, wasPro]);
 
   return null;
 }
