@@ -8,6 +8,10 @@
       "model": "AiUsage",
       "namespace": "public"
     },
+    "Image": {
+      "model": "Image",
+      "namespace": "public"
+    },
     "Site": {
       "model": "Site",
       "namespace": "public"
@@ -116,6 +120,70 @@
               },
               "namespaceId": "public",
               "table": "AiUsage"
+            }
+          },
+          "Image": {
+            "fields": {
+              "bytes": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "siteId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "bytes": {
+                  "column": "bytes"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "siteId": {
+                  "column": "siteId"
+                },
+                "userId": {
+                  "column": "userId"
+                }
+              },
+              "namespaceId": "public",
+              "table": "Image"
             }
           },
           "Site": {
@@ -374,6 +442,68 @@
               },
               "uniques": []
             },
+            "Image": {
+              "columns": {
+                "bytes": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "siteId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "userId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "siteId"
+                  ],
+                  "name": "Image_siteId_idx_cabdc5ab",
+                  "prefix": "Image_siteId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId",
+                    "createdAt"
+                  ],
+                  "name": "Image_userId_createdAt_idx_f726f04a",
+                  "prefix": "Image_userId_createdAt_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": []
+            },
             "Site": {
               "columns": {
                 "build": {
@@ -509,7 +639,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "b20262e2d397a9fab75cefd1ea7dcb66cc2d2d8375095cb212b341acfe1e7262"
+    "storageHash": "11b10ebe406085c2fa4b660cda9c0f65031b57ddae0e633ce8d1b6f85faa2bd7"
   },
   "execution": {
     "executionHash": "8cd738b783313ba4f9cf5ddfc29c00bbed718c2417650c7823e424589cda89ef",

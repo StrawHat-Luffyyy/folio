@@ -9,6 +9,8 @@ export default defineConfig({
   test: {
     include: ["{app,lib}/**/*.test.ts"],
     globalSetup: "test/database.ts",
+    // No such store. Tests never upload anything.
+    env: { NEXT_PUBLIC_BLOB_HOST: "folio-test.public.blob.vercel-storage.com" },
     // The test database is one Postgres session, so files using it together would mix up their queries.
     fileParallelism: false,
   },

@@ -25,6 +25,8 @@ export type Details = {
   align: Align | null;
   /** The link it is, or sits in. */
   link: { id: string; href: string } | null;
+  /** What an image shows, in words. Empty if nobody said. */
+  alt: string;
 };
 
 export type TextResult = { html: string } | "unchanged" | "empty";
@@ -183,6 +185,7 @@ export class PageView {
       },
       align: hasRoomToAlign(node, style) ? (align ?? "left") : null,
       link: link && { id: link.dataset.id!, href: link.getAttribute("href") ?? "" },
+      alt: node.getAttribute("alt") ?? "",
     };
   }
 

@@ -1,19 +1,22 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   linkFromText,
   nextPosition,
   setAlign,
   setElementHidden,
+  setImageText,
   setLink,
   textFromLink,
   toggleStyle,
   type Align,
 } from "@/lib/site/edit";
+import { IMAGE_TYPES } from "@/lib/site/image";
 import { isBoldPossible, textInfo } from "@/lib/site/text";
 import type { Site } from "@/lib/site/types";
 import type { Details, Selected } from "./canvas-dom";
 import type { Edit, SectionActions } from "./editor";
 import { IconButton } from "./icon-button";
+import type { ImagePlace } from "./use-image-upload";
 
 const aligns: [Align, string][] = [
   ["left", "Align left"],
@@ -33,6 +36,8 @@ export function Toolbar({
   onSelect,
   onEditText,
   onStyle,
+  isUploading,
+  onImage,
 }: {
   site: Site;
   selected: Selected;
@@ -43,9 +48,18 @@ export function Toolbar({
   onEditText: () => void;
   /** Opens the panel with everything else about a text's style. */
   onStyle: () => void;
+  isUploading: boolean;
+  onImage: (place: ImagePlace, file: File) => void;
 }) {
-  const [linking, setLinking] = useState(false);
-  const { kind, sectionId, bold, italic, designed, align, link } = details;
+  /** What takes the place of the buttons for a moment. */
+  const [step, setStep] = useState<"link" | "describe" | "add" | null>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const done = () => {
+    // What had the focus is about to go, and the keyboard would start over at the top of the page.
+    bar.current?.focus();
+    setStep(null);
+  };
+  const { kind, sectionId, bold, italic, designed, align, link, alt } = details;
   const { id } = selected;
   const font = kind === "text" ? textInfo(site, id)?.font : undefined;
   const canBeBold = bold || !font || isBoldPossible(font);
@@ -53,20 +67,57 @@ export function Toolbar({
 
   return (
     <div
+      ref={bar}
       role="toolbar"
+      tabIndex={-1}
       aria-label={kind === "section" ? `${name} section` : kind === "image" ? "Image" : "Text"}
-      className="lit pointer-events-auto flex max-w-full shrink-0 items-center gap-0.5 overflow-x-auto rounded-[0.8125rem] border border-line-strong bg-surface p-1.5 whitespace-nowrap shadow-[0_1rem_2.5rem_-0.75rem_var(--color-bg)] max-desk:shrink"
+      className="lit pointer-events-auto flex outline-none max-w-full shrink-0 items-center gap-0.5 overflow-x-auto rounded-[0.8125rem] border border-line-strong bg-surface p-1.5 whitespace-nowrap shadow-[0_1rem_2.5rem_-0.75rem_var(--color-bg)] max-desk:shrink"
     >
-      {linking && link ? (
+      {step === "link" && link ? (
         <LinkField
           site={site}
           link={link.href}
-          onClose={() => setLinking(false)}
+          onClose={done}
           onSave={(href) => {
             edit("link", (now) => setLink(now, link.id, href));
-            setLinking(false);
+            done();
           }}
         />
+      ) : step === "describe" ? (
+        <DescribeField
+          alt={alt}
+          onClose={done}
+          onSave={(text) => {
+            edit("image", (now) => setImageText(now, id, text));
+            done();
+          }}
+        />
+      ) : step === "add" ? (
+        <>
+          <span className="px-2 text-sm font-medium">Add image</span>
+          <FileButton
+            autoFocus
+            label="Add a round photo"
+            isUploading={isUploading}
+            onFile={(file) => {
+              onImage({ section: id, shape: "photo" }, file);
+              done();
+            }}
+          >
+            Photo
+          </FileButton>
+          <FileButton
+            label="Add a wide image"
+            isUploading={isUploading}
+            onFile={(file) => {
+              onImage({ section: id, shape: "wide" }, file);
+              done();
+            }}
+          >
+            Wide
+          </FileButton>
+          <IconButton icon="close" label="Cancel" onClick={done} />
+        </>
       ) : kind === "section" ? (
         <>
           <span className="max-w-40 truncate px-2 text-sm font-medium">{name}</span>
@@ -83,6 +134,9 @@ export function Toolbar({
             onClick={() => sections.move(id, 1, true)}
           />
           <Gap />
+          <IconButton icon="image" label="Add an image" off={isUploading} onClick={() => setStep("add")}>
+            {isUploading ? "Uploading…" : "Add image"}
+          </IconButton>
           <IconButton icon="copy" label="Duplicate section" onClick={() => sections.duplicate(id)} />
           <IconButton icon="hide" label="Hide section" onClick={() => sections.setHidden(id, true)} />
           <IconButton icon="trash" label="Delete section" onClick={() => sections.remove(id)} />
@@ -134,8 +188,18 @@ export function Toolbar({
               </IconButton>
             </>
           )}
+          {kind === "image" && (
+            <>
+              <FileButton icon="image" label="Replace this image" isUploading={isUploading} onFile={(file) => onImage({ replace: id }, file)}>
+                Replace
+              </FileButton>
+              <IconButton icon="pencil" label="Describe this image for people who can’t see it" onClick={() => setStep("describe")}>
+                Describe
+              </IconButton>
+            </>
+          )}
           {link && (
-            <IconButton icon="link" label="Change link" onClick={() => setLinking(true)}>
+            <IconButton icon="link" label="Change link" onClick={() => setStep("link")}>
               Link
             </IconButton>
           )}
@@ -157,6 +221,75 @@ export function Toolbar({
         </>
       )}
     </div>
+  );
+}
+
+/** Opens the computer's own window for choosing an image. */
+function FileButton({
+  isUploading,
+  onFile,
+  children,
+  ...button
+}: {
+  icon?: "image";
+  label: string;
+  autoFocus?: boolean;
+  isUploading: boolean;
+  onFile: (file: File) => void;
+  children: string;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <IconButton {...button} off={isUploading} onClick={() => input.current?.click()}>
+        {isUploading ? "Uploading…" : children}
+      </IconButton>
+      <input
+        ref={input}
+        type="file"
+        accept={IMAGE_TYPES}
+        aria-label={button.label}
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          // So that choosing the same file again counts as a change.
+          event.target.value = "";
+          if (file) onFile(file);
+        }}
+      />
+    </>
+  );
+}
+
+function DescribeField({ alt, onSave, onClose }: { alt: string; onSave: (text: string) => void; onClose: () => void }) {
+  const [text, setText] = useState(alt);
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSave(text);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        onClose();
+      }}
+      className="flex min-w-0 items-center gap-1"
+    >
+      <input
+        autoFocus
+        type="text"
+        maxLength={300}
+        aria-label="What the image shows"
+        placeholder="What the image shows"
+        value={text}
+        onFocus={(event) => event.target.select()}
+        onChange={(event) => setText(event.target.value)}
+        className="ph-no-capture h-11 w-60 min-w-0 flex-1 rounded-control border border-line-strong bg-bg px-3 text-base placeholder:text-muted desk:h-8 desk:text-sm"
+      />
+      <IconButton type="submit" icon="check" label="Save description" className="text-fg" />
+      <IconButton icon="close" label="Cancel" onClick={onClose} />
+    </form>
   );
 }
 

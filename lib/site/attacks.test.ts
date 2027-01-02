@@ -1,6 +1,6 @@
 import { defaultTreeAdapter as tree, parse, type DefaultTreeAdapterTypes as Dom } from "parse5";
 import { compile } from "tailwindcss";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { createSite, insertSection, replaceSection, restoreSite, updateElement } from "./change";
 import { cleanHtml, isOwnImage, isSafeClass, safeLink } from "./clean";
 import { renderPage } from "./render";
@@ -294,5 +294,46 @@ describe("safe content stays", () => {
     expect(isOwnImage("/samples/arches.webp")).toBe(true);
     expect(isOwnImage("/samples/arches.svg")).toBe(false);
     expect(isOwnImage("/samples/arches.webp?x=1")).toBe(false);
+  });
+
+  const store = `https://${process.env.NEXT_PUBLIC_BLOB_HOST}`;
+  const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  const upload = `${store}/sites/${id}/${id}.webp`;
+
+  test("an uploaded image is ours, also in a class", () => {
+    expect(isOwnImage(upload)).toBe(true);
+    expect(isSafeClass(`bg-[url(${upload})]`)).toBe(true);
+    expect(cleanHtml(`<img src="${upload}" alt="">`).removed).toEqual([]);
+  });
+
+  test.each([
+    ["another store", upload.replace("folio-test", "evil")],
+    ["a longer host", upload.replace(".com/", ".com.evil.test/")],
+    ["a host in front", upload.replace("https://", "https://evil.")],
+    ["our host as a name", upload.replace("https://", "https://evil.test/")],
+    ["our host as a user", upload.replace(".com/", ".com@evil.test/")],
+    ["plain http", upload.replace("https", "http")],
+    ["no scheme", upload.replace("https:", "")],
+    ["a port", upload.replace(".com/", ".com:8443/")],
+    ["a query", `${upload}?x=1`],
+    ["a fragment", `${upload}#x`],
+    ["a line after it", `${upload}\n`],
+    ["another folder", upload.replace("/sites/", "/other/")],
+    ["climbing out", `${store}/sites/${id}/../${id}.webp`],
+    ["climbing out, encoded", `${store}/sites/%2e%2e/${id}.webp`],
+    ["another type", upload.replace(".webp", ".svg")],
+    ["no id", `${store}/sites/${id}/photo.webp`],
+    ["capitals", upload.replace("folio-test", "FOLIO-TEST")],
+  ])("not ours: %s", (_what, address) => {
+    expect(isOwnImage(address)).toBe(false);
+    expect(isSafeClass(`bg-[url(${address})]`)).toBe(false);
+    expect(cleanHtml(`<img src="${address}">`).html).toBe("");
+  });
+
+  test("without a store, no upload is ours", () => {
+    vi.stubEnv("NEXT_PUBLIC_BLOB_HOST", "");
+    expect(isOwnImage(upload)).toBe(false);
+    expect(isOwnImage(`https:///sites/${id}/${id}.webp`)).toBe(false);
+    vi.unstubAllEnvs();
   });
 });

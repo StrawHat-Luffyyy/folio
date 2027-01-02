@@ -25,6 +25,7 @@ The change:
 - Do it as strongly as it was asked. Huge means several times the size, and much bolder is something anyone sees at a glance. A little is one step.
 - Keep data-id and hidden attributes on the elements you keep. Don't make up new ones.
 - ${kind === "section" ? "The target is what's inside a section. Answer without a <section> tag around it." : "The target is one element. Answer with exactly one element that can stand in the same place, and keep its tag unless the request needs another."}
+- Images that are in the target already, each an <img>, are the user's own. Keep them, with the same src, alt, width and height. You may move them within the target and change their classes, such as their size, shape and corners.
 - It should still look like it belongs to the rest of the page.
 - If the request is about another part of the page, needs something that isn't possible, or asks to delete the whole target, change nothing and say so in reply.
 - Write changes and reply in the language of the request, in plain words without HTML or class names.`;

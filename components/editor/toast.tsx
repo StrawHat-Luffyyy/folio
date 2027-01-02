@@ -1,7 +1,12 @@
 import { useEffect, useEffectEvent } from "react";
 import { Icon } from "@/components/icons";
 
-export type Message = { text: string; canUndo: boolean };
+export type Message = {
+  text: string;
+  canUndo: boolean;
+  /** Until another message takes its place, such as while something is going on. */
+  stays?: boolean;
+};
 
 /** One short message at a time. Always in the page, so screen readers hear each new one. */
 export function Toast({
@@ -15,7 +20,7 @@ export function Toast({
 }) {
   const close = useEffectEvent(onClose);
   useEffect(() => {
-    if (!message) return;
+    if (!message || message.stays) return;
     const timer = setTimeout(() => close(), message.canUndo ? 8000 : 5000);
     return () => clearTimeout(timer);
   }, [message]);

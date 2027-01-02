@@ -4,6 +4,7 @@ import { database } from "@/lib/db";
 import { MAX_UNDO, type Save, type SaveResult } from "./autosave";
 import { isFinished, readBuild, type Build } from "./build";
 import { createSite as newSite, restoreSite } from "./change";
+import { imagePath, imageProblems } from "./image";
 import type { TemplateId } from "./templates/list";
 import { SiteError, type Site } from "./types";
 
@@ -247,6 +248,70 @@ export async function finishRequest(userId: string, id: string, status: "complet
   await database()
     .orm.public.AiUsage.where({ id, userId, status: "reserved" })
     .updateAndCount({ status, updatedAt: new Date() });
+}
+
+/* Uploaded images. The files are in Vercel Blob, and image-store.ts looks after them. */
+
+const DAY = 24 * 60 * 60_000;
+/** Our own limits keep one person from using up the whole Blob store. The messages name them too. */
+export const MAX_IMAGES_A_DAY = 100;
+export const MAX_IMAGES_A_SITE = 60;
+
+export async function ownsSite(userId: string, siteId: string): Promise<boolean> {
+  if (!ID.test(siteId)) return false;
+  return (await database().orm.public.Site.select("id").where({ id: siteId, userId }).first()) !== null;
+}
+
+/**
+ * Makes room for one more image and returns its id. Ask `ownsSite` first. On a full site, it gives
+ * the images nobody uses any more to `deleteFiles`.
+ */
+export async function reserveImage(
+  userId: string,
+  siteId: string,
+  bytes: number,
+  deleteFiles: (ids: string[]) => Promise<void>,
+): Promise<string> {
+  const { Image } = database().orm.public;
+  const id = crypto.randomUUID();
+  const yesterday = new Date(Date.now() - DAY);
+  // First in, then counted. The other way round, uploads at the same time could all pass the limit.
+  await Image.select("id").create({ id, siteId, userId, bytes, createdAt: new Date() });
+  const refuse = async (reason: string) => {
+    await Image.where({ id }).deleteAndCount();
+    throw new SiteError(reason);
+  };
+
+  const today = await Image.select("id").where({ userId }).where((image) => image.createdAt.gte(yesterday)).all();
+  if (today.length > MAX_IMAGES_A_DAY) return refuse(imageProblems.today);
+
+  const onSite = await Image.select("id", "createdAt").where({ siteId }).all();
+  if (onSite.length <= MAX_IMAGES_A_SITE) return id;
+  // A new one may not be in a saved page yet.
+  const old = onSite.filter(({ createdAt }) => createdAt < yesterday).map((image) => image.id);
+  const unused = await withoutUsed(userId, siteId, old);
+  if (unused.length > 0) {
+    // The files first. If that fails, the entries are still here for the next try.
+    await deleteFiles(unused);
+    await Image.where({ siteId }).where((image) => or(...unused.map((one) => image.id.eq(one)))).deleteAndCount();
+  }
+  return onSite.length - unused.length > MAX_IMAGES_A_SITE ? refuse(imageProblems.full) : id;
+}
+
+/**
+ * Leaves out the images that are on the page or that Undo can bring back. Once sites are published,
+ * the live copy has to count here too.
+ */
+async function withoutUsed(userId: string, siteId: string, ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const site = await database()
+    .orm.public.Site.select("draft")
+    .include("versions", (version) => version.select("draft"))
+    .where({ id: siteId, userId })
+    .first();
+  if (!site) return [];
+  const pages = JSON.stringify(site);
+  return ids.filter((id) => !pages.includes(imagePath(siteId, id)));
 }
 
 /** Whether it has the shape of a save. The pages in it are checked by `restoreSite`. */

@@ -25,6 +25,7 @@ import { Toolbar } from "./toolbar";
 import { useAutosave } from "./use-autosave";
 import { isLocked, useBuild, type BuildState } from "./use-build";
 import { useChat } from "./use-chat";
+import { useImageUpload, type ImagePlace } from "./use-image-upload";
 import { useSite, type EditKind } from "./use-site";
 
 /** Makes one change. With a message, it shows that and offers to undo. Null if nothing changed. */
@@ -183,6 +184,28 @@ export function Editor({
     return next;
   };
 
+  const images = useImageUpload(siteId, { edit, locked, onMessage: setMessage, onSelect: setSelected });
+
+  function addFiles(place: ImagePlace, files: File[]) {
+    if (files.length > 1) setMessage({ text: "Add one image at a time.", canUndo: false });
+    else void images.upload(place, files[0]);
+  }
+
+  // A file dropped beside the page would open in the editor's place.
+  useEffect(() => {
+    const refuse = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "none";
+    };
+    window.addEventListener("dragover", refuse);
+    window.addEventListener("drop", refuse);
+    return () => {
+      window.removeEventListener("dragover", refuse);
+      window.removeEventListener("drop", refuse);
+    };
+  }, []);
+
   function continueBuild() {
     // Its Undo would change the page while the server does.
     setMessage(null);
@@ -254,8 +277,9 @@ export function Editor({
   const onKey = useEffectEvent(handleKey);
   useEffect(() => {
     const listen = (event: KeyboardEvent) => onKey(event);
-    document.addEventListener("keydown", listen);
-    return () => document.removeEventListener("keydown", listen);
+    // Not on the document: React listens there too, so a field could not keep a key to itself.
+    window.addEventListener("keydown", listen);
+    return () => window.removeEventListener("keydown", listen);
   }, []);
 
   useEffect(() => {
@@ -341,6 +365,7 @@ export function Editor({
           selected={selected}
           onSelect={setSelected}
           onText={finishText}
+          onFiles={addFiles}
           onKey={handleKey}
           toolbar={(details, onEditText) =>
             selected && (
@@ -354,6 +379,8 @@ export function Editor({
                 onSelect={setSelected}
                 onEditText={onEditText}
                 onStyle={() => openPanel("text")}
+                isUploading={images.isUploading}
+                onImage={images.upload}
               />
             )
           }
